@@ -148,7 +148,7 @@ export const noble: Career = {
     {
       roll: 4,
       text: "Life as a ruler or socialite brings varied experience.",
-      effects: [{ t: "gain", what: "Animals (riding) 1, Art 1, Carouse 1 or Streetwise 1" }],
+      effects: [{ t: "gain", what: "Animals (handling) 1, Art 1, Carouse 1 or Streetwise 1" }],
     },
     { roll: 5, text: "A wealthy relative leaves you a gift.", effects: [{ t: "benefitDM", dm: 1 }] },
     {

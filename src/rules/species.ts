@@ -29,7 +29,7 @@ export const SPECIES: Species[] = [
     name: "Vargr",
     source: { book: "CRB", page: 54 },
     description: "Uplifted canines, charismatic and restless, raised here among humans in the Imperium.",
-    modifiers: { STR: -2, DEX: 1, END: -1 },
+    modifiers: { STR: -1, DEX: 1, END: -1 },
     traits: [
       { name: "Bite", text: "Sharp canines: Melee (natural), 1D+1 damage." },
       { name: "Heightened Senses", text: "DM+1 to Recon and Survival checks; DM-1 to sight-based checks in the dark." },
