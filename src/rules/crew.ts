@@ -192,10 +192,12 @@ export const CREW_POSITIONS: CrewPosition[] = [
     name: "Scientist",
     stats: ["EDU", "INT"],
     skills: [{ skill: "Science" }],
-    salary: 0,
+    // House rule (TravellerOne's player, 2026-11-27): the crew table gives no salary, so a skilled specialist's,
+    // the same as a medic's or a sensor operator's.
+    salary: 4_000,
     careers: ["scholar/scientist", "scholar/field-researcher", "scout/surveyor"],
     source: "HG p61",
-    note: "On a laboratory ship. The crew table gives no salary.",
+    note: "On a laboratory ship. The crew table gives no salary: Cr4,000 as a house rule, as a medic or sensor operator.",
     options: SCIENCES.map((spec) => ({ label: `Science (${spec})`, skills: [{ skill: "Science", spec }] })),
   },
   {
