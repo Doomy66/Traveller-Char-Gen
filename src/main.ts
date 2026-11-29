@@ -15,7 +15,7 @@ import { renderRules } from "./ui/rules";
 import { Session, type SavedTraveller } from "./ui/session";
 import { renderSheet } from "./ui/sheet";
 import { renderShop } from "./ui/shop";
-import { APP_VERSION, HELP, RELEASE_NOTES } from "./version";
+import { APP_VERSION, HELP, RELEASE_NOTES, suggestionLink } from "./version";
 
 /**
  * The application: a landing, a setup form, the conversation that makes a
@@ -37,6 +37,7 @@ let mode: "setup" | "create" | "done" | "crowd" | "crew" | "rules" | "npc" | "im
 $("landing-version").textContent = `Version ${APP_VERSION}`;
 ($("landing-help") as HTMLAnchorElement).href = HELP;
 ($("landing-notes") as HTMLAnchorElement).href = RELEASE_NOTES;
+($("landing-suggest") as HTMLAnchorElement).href = suggestionLink();
 
 // ---------------------------------------------------------------- storage
 

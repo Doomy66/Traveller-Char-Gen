@@ -16,3 +16,14 @@ export const RELEASE_NOTES = `${REPOSITORY}/blob/main/CHANGELOG.md`;
 
 /** What there is of a manual: the README, which says what it does and how. */
 export const HELP = `${REPOSITORY}#readme`;
+
+/**
+ * A new issue, with the version filled in. A link rather than a form in the
+ * application: a form would need somewhere to send to, a way to keep spam out,
+ * and a promise that somebody is reading it; this way whoever wrote it can see
+ * what happens to it.
+ */
+export function suggestionLink(): string {
+  const body = ["", "", "---", `Traveller Character Generator ${APP_VERSION}`].join("\n");
+  return `${REPOSITORY}/issues/new?body=${encodeURIComponent(body)}`;
+}
