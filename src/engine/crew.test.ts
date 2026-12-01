@@ -112,6 +112,19 @@ describe("a post's narrower skill", () => {
     expect(crewVariant(marine, 0)).toBe(marine);
   }, 60000);
 
+  it("takes no Gun Combat (archaic) in the Army, Marines or Navy", async () => {
+    const { skillLevel } = await import("./character");
+    const marine = findPosition("marine");
+    let checked = 0;
+    for (let i = 0; i < 40; i++) {
+      const m = await rollCrewMember(marine, 1, { ...DEFAULT_SETTINGS }, "human", seedsFrom(900 + i));
+      if (!m.t.careers.every((c) => ["army", "marine", "navy"].includes(c.careerId))) continue;
+      checked++;
+      expect(skillLevel(m.t, "Gun Combat", "archaic"), `seed ${900 + i}`).toBeLessThan(1);
+    }
+    expect(checked).toBeGreaterThan(10);
+  }, 60000);
+
   it("rolls engineers with the Engineer speciality asked for", async () => {
     const { crewVariant } = await import("../rules/crew");
     const { skillLevel } = await import("./character");

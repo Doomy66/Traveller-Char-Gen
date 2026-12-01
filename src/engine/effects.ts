@@ -185,6 +185,13 @@ export async function rollAmount(ctx: Ctx, a: Amount | undefined, label: string)
 
 // ---------------------------------------------------------------- skills
 
+/**
+ * Careers whose arms are modern (TravellerOne's player, 1 December 2026): serving in one, or with it the latest career
+ * (a skill package taken after mustering out), Gun Combat (any) isn't taken as archaic, unless the Traveller already
+ * has it. House rule: the book leaves the choice open.
+ */
+const MODERN_ARMS = new Set(["army", "marine", "navy"]);
+
 /** Which speciality? Asks when it matters. `level` 0 needs none. */
 async function pickSpec(ctx: Ctx, name: string, g: { spec?: string; specChoices?: string[] }, level: number | undefined): Promise<string | undefined> {
   if (!hasSpecialities(name)) return undefined;
@@ -193,10 +200,13 @@ async function pickSpec(ctx: Ctx, name: string, g: { spec?: string; specChoices?
   const def = findSkill(name)!;
   const list = g.specChoices ?? def.specialities ?? [];
   const held = ctx.t.skills[name]?.specs ?? {};
+  const cur = ctx.t.careers[ctx.t.careers.length - 1];
+  const modern = name === "Gun Combat" && !!cur && MODERN_ARMS.has(cur.careerId);
   const opts: Option<string>[] = list.map((s) => ({
     label: `${name} (${s})`,
     value: s,
     ...(held[s] !== undefined ? { detail: `now ${held[s]}` } : {}),
+    ...(modern && s === "archaic" && held[s] === undefined && list.length > 1 ? { disabled: "Not in a military career: its arms are modern" } : {}),
   }));
   // Suggest raising the speciality already highest, as most players would.
   // With none held there is no suggestion, so an NPC picks one at random.
