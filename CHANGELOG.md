@@ -16,6 +16,16 @@
   it on the save's date: their part of the pooled account and their stake in
   any paid-off ship. The figures are saved with the character, and
   TravellerOne ignores them when it loads the character back.
+- Core Rulebook 2022 update: Vargr have STR -1, and the Noble career's event
+  4 gives Animals (handling).
+- House rule: a Traveller in the Army, Marines or Navy (or whose latest
+  career was one of them) cannot take Gun Combat as archaic unless they
+  already have it. Their arms are modern.
+- House rule: the crew roller pays a scientist Cr4,000 a month, the same as
+  a medic or sensor operator, since the crew table gives them no salary.
+- The landing page has a Suggestions link beside What's new, and a link to
+  TravellerOne's page under "Also for Traveller", where each application
+  now has a line saying what it is.
 
 ## 0.4.1, 2026-11-19
 
