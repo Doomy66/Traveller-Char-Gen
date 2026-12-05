@@ -6,6 +6,7 @@ import { newSeed } from "./engine/dice";
 import { makeNpc, npcSpecies } from "./engine/npc";
 import { careerLine, toCsv, toMarkdown, toText } from "./engine/export";
 import { fromFoundry, isFoundryActor } from "./engine/foundry";
+import { fromTravellerOne, isTravellerOneSave, travellerOneCrew } from "./engine/travellerone";
 import { randomName } from "./rules/names";
 import { SPECIES } from "./rules/species";
 import { ScreenAnswerer } from "./ui/ask";
@@ -60,7 +61,7 @@ let saveTimer: number | undefined;
 function autosave(): void {
   if (!session) return;
   window.clearTimeout(saveTimer);
-  saveTimer = window.setTimeout(() => store(STORE, session!.save()), 300);
+  saveTimer = window.setTimeout(() => session && store(STORE, session.save()), 300);
 }
 if (recall<SavedTraveller>(STORE)) $("landing-resume").hidden = false;
 
@@ -82,7 +83,7 @@ function bar(): void {
     const t = session.t;
     barSub.textContent = `${t.name || "New Traveller"} · ${upp(t)} · age ${t.age}${mode === "done" ? " · finished" : ""}`;
   } else if (mode === "imported" && imported) {
-    barSub.textContent = `${imported.t.name || "Imported Traveller"} · ${upp(imported.t)} · age ${imported.t.age} · imported`;
+    barSub.textContent = `${imported.t.name || "Imported Traveller"} · ${upp(imported.t)} · age ${imported.t.age} · ${imported.from === EDITED_FROM ? "edited" : "imported"}`;
   } else barSub.textContent = { setup: "New Traveller", crowd: "A crowd of NPCs", crew: "A ship's crew", rules: "The rules", npc: "Quick NPC", create: "", done: "", imported: "" }[mode];
 }
 
@@ -263,7 +264,8 @@ function doneScreen(): void {
         { class: "foot" },
         el("button", { class: "primary", onclick: () => saveFile() }, "Save"),
         el("button", { onclick: () => exportDialog(t) }, "Export"),
-        el("button", { onclick: () => window.print() }, "Print"),
+        el("button", { onclick: () => printSheet() }, "Print"),
+        el("button", { title: "Change characteristics, age, skills and money by hand", onclick: () => editFinished() }, "Edit"),
         el("button", { onclick: () => setupScreen() }, "Another"),
       ),
     ),
@@ -288,7 +290,7 @@ document.addEventListener("keydown", (e) => {
   }
 });
 $("btn-auto").addEventListener("click", () => answerer?.finishForMe());
-$("btn-print").addEventListener("click", () => window.print());
+$("btn-print").addEventListener("click", () => printSheet());
 $("btn-save").addEventListener("click", () => saveFile());
 $("btn-export").addEventListener("click", () => {
   if (mode === "crowd") exportCrowd();
@@ -308,23 +310,54 @@ function saveFile(): void {
     return;
   }
   if (mode === "imported" && imported) {
-    const saved: SavedTraveller = {
-      format: "traveller-char-gen",
-      version: 1,
-      setup: emptyTraveller(),
-      settings: { ...DEFAULT_SETTINGS },
-      transcript: [],
-      post: { name: imported.t.name, goal: imported.t.goal, notes: imported.t.notes, purchases: [] },
-      traveller: imported.t,
-      imported: { from: imported.from, warnings: imported.warnings },
-    };
-    download(fileName(imported.t, "traveller"), JSON.stringify(saved, null, 1), "application/json");
+    download(fileName(imported.t, "traveller"), JSON.stringify(importedSave(imported), null, 1), "application/json");
     toast("Saved");
     return;
   }
   if (!session) return;
   download(fileName(session.t, "traveller"), JSON.stringify(session.save(), null, 1), "application/json");
   toast("Saved");
+}
+
+const PRINT_STORE = "traveller-char-gen.print-history";
+
+/**
+ * Print the sheet, asking first whether to include the history (term by term) or only the sheet itself:
+ * characteristics, skills, careers, finances, gear and people. The choice is remembered. CharSpec 10.
+ */
+function printSheet(): void {
+  const hist = sheet.querySelector<HTMLDetailsElement>("details.hist");
+  if (!hist) {
+    window.print();
+    return;
+  }
+  const last = recall<boolean>(PRINT_STORE) === true;
+  const go = (withHistory: boolean) => {
+    d.close();
+    store(PRINT_STORE, withHistory);
+    const wasOpen = hist.open;
+    hist.open = withHistory;
+    document.body.classList.toggle("print-brief", !withHistory);
+    // After the dialog has gone from the page.
+    requestAnimationFrame(() => {
+      window.print();
+      hist.open = wasOpen;
+      document.body.classList.remove("print-brief");
+    });
+  };
+  const brief = el("button", { class: last ? "" : "primary", onclick: () => go(false) }, "Sheet only");
+  const full = el("button", { class: last ? "primary" : "", onclick: () => go(true) }, "Sheet and history");
+  const d = el(
+    "dialog",
+    {},
+    el("h3", { style: "margin-top:0" }, "Print"),
+    el("p", { class: "muted", style: "margin-top:0" }, "The sheet alone (characteristics, skills, careers, finances, gear and people), or with their history, term by term, after it."),
+    el("div", { class: "begin" }, brief, full, el("button", { onclick: () => d.close() }, "Cancel")),
+  );
+  d.addEventListener("close", () => d.remove());
+  document.body.append(d);
+  d.showModal();
+  (last ? full : brief).focus();
 }
 
 function exportDialog(t: Traveller): void {
@@ -362,7 +395,8 @@ $("file-open").addEventListener("change", async (e) => {
     if (isFoundryActor(data)) {
       const { t, warnings } = fromFoundry(data);
       importedScreen({ t, warnings, from: "Foundry VTT (Mongoose Traveller 2e)" });
-    } else openSaved(data as SavedTraveller);
+    } else if (isTravellerOneSave(data)) crewPicker(data, f.name);
+    else openSaved(data as SavedTraveller);
   } catch (err) {
     alert(`That file could not be opened: ${String(err)}`);
   }
@@ -382,31 +416,120 @@ function openSaved(s: SavedTraveller): void {
 
 // ---------------------------------------------------------------- imported
 
-/** A character brought in from elsewhere: a finished sheet with no transcript, so no undo. CharSpec 13. */
+/**
+ * A finished sheet with no transcript, so no undo: a character brought in from elsewhere (CharSpec 13, 14), or one
+ * made here and then edited by hand (CharSpec 14.2).
+ */
 let imported: { t: Traveller; warnings: string[]; from: string } | undefined;
-function importedScreen(x: { t: Traveller; warnings: string[]; from: string }): void {
+const EDITED_FROM = "Traveller-Char-Gen, edited by hand";
+
+/** An imported or edited sheet as a .traveller file: the Traveller is all there is. */
+function importedSave(x: { t: Traveller; warnings: string[]; from: string }): SavedTraveller {
+  return {
+    format: "traveller-char-gen",
+    version: 1,
+    setup: emptyTraveller(),
+    settings: { ...DEFAULT_SETTINGS },
+    transcript: [],
+    post: { name: x.t.name, goal: x.t.goal, notes: x.t.notes, purchases: [] },
+    traveller: x.t,
+    imported: { from: x.from, warnings: x.warnings },
+  };
+}
+
+/** Edit a character made here: hand changes cannot be replayed, so it becomes a fixed sheet without undo. */
+function editFinished(): void {
+  if (!session) return;
+  if (!confirm("Changes made by hand can't be replayed from the dice, so Undo stops working for this Traveller. Edit the sheet?")) return;
+  session.capturePost();
+  importedScreen({ t: session.t, warnings: [], from: EDITED_FROM }, true);
+}
+
+/** Pick which of a TravellerOne save's crew to bring in. CharSpec 14. */
+function crewPicker(data: unknown, file: string): void {
   answerer?.cancel();
   if (session?.ctx) session.ctx.aborted = true;
   session = undefined;
+  mode = "imported";
+  imported = undefined;
+  show("work");
+  clear(left);
+  clear(sheet);
+  const crew = travellerOneCrew(data);
+  left.append(
+    el(
+      "div",
+      { class: "ask" },
+      el("h3", {}, "Which crew member?"),
+      el("p", { class: "detail" }, `${file} is a TravellerOne saved game. Pick the crew member to bring in, for a solo adventure away from the ship.`),
+      crew.length ? null : el("p", { class: "warn" }, "There is no crew in this save."),
+      el(
+        "div",
+        { class: "opts" },
+        crew.map((c) =>
+          el(
+            "button",
+            {
+              type: "button",
+              class: "opt",
+              onclick: () => {
+                const { t, warnings } = fromTravellerOne(data, c.index);
+                importedScreen({ t, warnings, from: `TravellerOne (${t.pooled?.ship ?? "the ship"}, ${t.pooled?.date ?? "saved game"})` });
+              },
+            },
+            el("span", {}, c.name),
+            el("span", { class: "faint" }, ` ${c.post} · ${c.upp} · age ${c.age}`),
+          ),
+        ),
+      ),
+    ),
+  );
+  bar();
+}
+
+function importedScreen(x: { t: Traveller; warnings: string[]; from: string }, editing = false): void {
+  answerer?.cancel();
+  if (session?.ctx) session.ctx.aborted = true;
+  session = undefined;
+  // A pending autosave of the session left behind must not overwrite this sheet.
+  window.clearTimeout(saveTimer);
   imported = x;
   mode = "imported";
   show("work");
   clear(left);
   const t = x.t;
-  const draw = () => renderSheet(sheet, t, { editable: true, onEdit: () => bar() });
+  const edited = () => {
+    bar();
+    store(STORE, importedSave(x));
+  };
+  const draw = () => renderSheet(sheet, t, { editable: true, edit: editing, onEdit: edited });
+  const editBtn = el("button", { title: "Change characteristics, age, skills and money by hand" }, editing ? "Done editing" : "Edit");
+  editBtn.addEventListener("click", () => {
+    editing = !editing;
+    editBtn.textContent = editing ? "Done editing" : "Edit";
+    draw();
+  });
+  const handMade = x.from === EDITED_FROM;
   left.append(
     el(
       "div",
       { class: "ask done" },
-      el("h3", {}, `${t.name || "This Traveller"}, imported`),
-      el("p", { class: "detail" }, `From ${x.from}. The file holds the finished character, not how they were made, so there is nothing to undo or replay. Check the sheet, then save it here as a .traveller file.`),
+      el("h3", {}, `${t.name || "This Traveller"}, ${handMade ? "edited" : "imported"}`),
+      el(
+        "p",
+        { class: "detail" },
+        handMade
+          ? "Made here, then changed by hand. The sheet is kept as it stands, so there is nothing to undo or replay. Save it as a .traveller file."
+          : `From ${x.from}. The file holds the finished character, not how they were made, so there is nothing to undo or replay. Check the sheet, then save it here as a .traveller file.`,
+      ),
       x.warnings.length ? el("ul", { class: "warn-list" }, x.warnings.map((w) => el("li", { class: "warn" }, w))) : null,
       el(
         "div",
         { class: "foot" },
         el("button", { class: "primary", onclick: () => saveFile() }, "Save"),
+        editBtn,
         el("button", { onclick: () => exportDialog(t) }, "Export"),
-        el("button", { onclick: () => window.print() }, "Print"),
+        el("button", { onclick: () => printSheet() }, "Print"),
       ),
     ),
     el("h2", { class: "section" }, "From the file"),
@@ -414,6 +537,7 @@ function importedScreen(x: { t: Traveller; warnings: string[]; from: string }): 
   );
   draw();
   bar();
+  if (editing) store(STORE, importedSave(x));
 }
 
 // ---------------------------------------------------------------- quick NPC

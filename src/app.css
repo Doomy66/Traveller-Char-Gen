@@ -209,3 +209,14 @@ dialog pre { white-space: pre-wrap; font-size: 12px; max-height: 60vh; overflow:
 
 /* Imported character: what could not be brought across. */
 .warn-list { margin: 8px 0; padding-left: 18px; font-size: 13px; }
+.sheet input.num-in { padding: 1px 4px; font: inherit; text-align: right; }
+.stat input.num-in { font-size: 18px; font-weight: 600; text-align: center; }
+.skill-edit .skills li { align-items: center; }
+.skill-edit button.x { padding: 0 6px; margin-left: 4px; line-height: 1.3; }
+.skill-edit .add-skill { margin-top: 8px; gap: 6px; flex-wrap: wrap; align-items: center; }
+@media print { .skill-edit .add-skill, .skill-edit .hint, .skill-edit button.x { display: none; } }
+@media print {
+  body.print-brief .sheet .hist { display: none !important; }
+  .sheet .hist > summary { list-style: none; font-weight: 600; margin-top: 10px; }
+  .sheet .hist > summary::-webkit-details-marker { display: none; }
+}

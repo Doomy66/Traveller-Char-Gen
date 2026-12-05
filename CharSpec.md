@@ -20,6 +20,7 @@ GE is *Glorious Empire*, CSC the *Central Supply Catalogue Update 2023*, HG
 11. Rulings and open questions
 12. Crews
 13. Importing from Foundry VTT
+14. TravellerOne crew, and editing a sheet
 
 ## 1. Purpose
 
@@ -232,7 +233,10 @@ ranks and titles, finances, ships with mortgage and quirks, equipment,
 associates, traits and wounds, goal, notes and history.
 
 9.2 Text, Markdown and (for a crowd) CSV exports; print turns the sheet light
-and drops everything else.
+and drops everything else. Print asks whether to include the history, term
+by term, after the sheet, or to print the sheet alone (characteristics,
+skills, careers, finances, gear and people); the last choice is offered
+first next time.
 
 ## 10. The application
 
@@ -403,3 +407,44 @@ on the same screen.
 - Species: matched by name; otherwise Aslan or Vargr if named, else human,
   with the original written in the notes. Cash, pension, medical debt and
   ship shares from `finance`; the biography into the notes.
+
+## 14. TravellerOne crew, and editing a sheet
+
+14.1 **A TravellerOne crew member.** Open file accepts a TravellerOne saved
+game (`format: "travellerone-save"`), then asks which of the crew to bring
+in. TravellerOne keeps its own record of each crew member, made from the
+`.traveller` file they were hired from: UPP, skills, careers by id
+(`navy (line) 3 terms`), what they mustered out with, the sheet as text and
+the history. From those: characteristics from the UPP; skills as they are;
+careers with the ranks on the sheet's Careers line; cash, pension and TAS
+from the mustering-out record (TravellerOne keeps it up to date), debt and
+Clan Shares from the sheet; gear, ships with their quirks, associates,
+traits, wounds, goal and notes; unhealed damage into the notes. It opens as
+a finished sheet, as in 13.2.
+
+14.2 **Ship shares spent on a ship.** TravellerOne counts ship benefits as
+shares (a share to each MCr1 of the part owned) and spends the shares pooled
+into a ship once she is paid off, sold or repossessed. When any were spent,
+the ship benefits are dropped, Ship Shares is what is left, and a note says
+how many went into which ship.
+
+14.3 **What they would take if they left.** Worked out as TravellerOne works
+it out, on the save's date, and kept in `traveller.pooled` as
+`{credits, stake, ship, date}`:
+- `credits`: their units of the pooled account at what a unit is worth (the
+  account divided by all the units, the ship's own included);
+- `stake`: their shares in paid-off ships, the one flown and those laid up,
+  at Cr1,000,000 each, but no more than the account holds after `credits`.
+Cash is then what they hold outside the account: the mustering-out cash less
+what they paid into it. The sheet shows both figures under Finances.
+Leaving is TravellerOne's business: nothing here pays them out, and
+TravellerOne ignores `pooled` when it loads the character back (it updates
+a crew member of the same name in place and keeps its own accounts).
+
+14.4 **Editing.** Any finished sheet can be edited: characteristics (0 to
+20), age, skills (a level 0 to 9, removed, or added with a speciality, which
+a skill with specialities needs above level 0) and money (cash, debt,
+pension, Ship Shares). Changes take effect when a box is left. A Traveller
+made here cannot replay hand changes from its transcript, so editing one
+asks first and turns it into a fixed sheet as in 13.2, marked "edited by
+hand", without Undo. An imported or edited sheet is autosaved for Resume.

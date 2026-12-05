@@ -1,5 +1,22 @@
 # Changelog
 
+## 1.0.0, 2026-12-05
+
+- Print asks whether to print the sheet alone (characteristics, skills,
+  careers, finances, gear and people) or the sheet and the history, term by
+  term. It offers your last choice first.
+- Edit a finished sheet by hand: characteristics, age, skills (change a
+  level, remove one, add one with its speciality) and money (cash, debt,
+  pension, Ship Shares). A Traveller rolled here stops having Undo once
+  edited, since the dice cannot replay hand changes; the sheet is kept as it
+  stands and saves as a `.traveller` file.
+- Open a TravellerOne saved game (`.travellerone`) and pick a crew member to
+  bring in, for a solo adventure away from the ship. Their sheet comes
+  across, and Finances shows what they would take from the ship if they left
+  it on the save's date: their part of the pooled account and their stake in
+  any paid-off ship. The figures are saved with the character, and
+  TravellerOne ignores them when it loads the character back.
+
 ## 0.4.1, 2026-11-19
 
 - An ageing crisis now ends the career it happens in. A prisoner is released

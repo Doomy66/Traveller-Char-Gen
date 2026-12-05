@@ -6,9 +6,10 @@ and undo one decision at a time. It also rolls NPCs, one or a crowd, with
 the choices made for them.
 
 It runs in the browser, keeps nothing on a server and sends nothing anywhere.
-A Traveller saves as a `.traveller` file on your own machine, and a
-character exported from Foundry VTT's Mongoose Traveller 2e system can be
-opened too.
+A Traveller saves as a `.traveller` file on your own machine. A character
+exported from Foundry VTT's Mongoose Traveller 2e system can be opened too,
+and so can a crew member from a TravellerOne saved game. Any finished sheet
+can be edited by hand.
 
 ## Claude
 
@@ -52,6 +53,12 @@ of writing, this is 100% Claude generated to my exacting requirements.
 - **A rules browser** showing every table as the generator reads it.
 - **Foundry VTT import**: open a character exported from Foundry's Mongoose
   Traveller 2e system and get a finished sheet to print, export or save.
+- **TravellerOne crew**: open a TravellerOne saved game, pick a crew member
+  for a solo adventure, and see what they would take from the ship if they
+  left it: their part of the pooled credits and their stake in a paid-off
+  ship.
+- **Editing**: change a finished sheet's characteristics, age, skills and
+  money by hand.
 
 ## Where the numbers come from
 

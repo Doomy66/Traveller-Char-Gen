@@ -100,6 +100,12 @@ export interface Traveller {
   /** Medical and anagathic bills, paid out of cash at the end. */
   debt: number;
   shipShares: number;
+  /**
+   * Brought in from a TravellerOne save: what this crew member would take from the ship if they left it, as
+   * TravellerOne worked it out on the save's date. Shown on the sheet only; TravellerOne ignores it when it loads
+   * the character back. CharSpec 14.
+   */
+  pooled?: { credits: number; stake: number; ship: string; date: string };
   clanShares: number;
   /** Credits a year. */
   pension: number;

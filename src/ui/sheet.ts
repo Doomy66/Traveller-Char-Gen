@@ -2,17 +2,101 @@ import { skillCap, skillList, totalSkillLevels, upp, type Traveller } from "../e
 import { rankTitle } from "../engine/effects";
 import { careerLine, nobleTitle } from "../engine/export";
 import { findCareer, hasCareer } from "../rules/careers/index";
+import { findSkill, SKILLS } from "../rules/skills";
 import { findSpecies } from "../rules/species";
 import { characteristicDM, STAT_NAMES } from "../rules/tables";
 import type { Stat } from "../rules/types";
 import { clear, el, fmtCr } from "./dom";
 
+/** A number box that commits on change (Enter or leaving it), clamped to its range. */
+function numIn(value: number, min: number, max: number, set: (n: number) => void, redraw: () => void, width = 52): HTMLInputElement {
+  return el("input", {
+    type: "number",
+    class: "num-in",
+    min,
+    max,
+    value: String(value),
+    style: `width:${width}px`,
+    onchange: (e: Event) => {
+      const n = Math.round(Number((e.target as HTMLInputElement).value));
+      if (Number.isFinite(n)) set(Math.max(min, Math.min(max, n)));
+      redraw();
+    },
+  });
+}
+
+/** Highest skill level the editor allows. */
+const MAX_LEVEL = 9;
+
+/** Every skill as a row to change or remove, and a row to add one. CharSpec 14.2. */
+function skillEditor(t: Traveller, redraw: () => void): HTMLElement {
+  const rows: { label: string; level: number; max: number; set: (n: number) => void; remove: () => void }[] = [];
+  for (const [name, st] of Object.entries(t.skills)) {
+    const specs = Object.entries(st.specs);
+    const hasSpecs = (findSkill(name)?.specialities?.length ?? 0) > 0;
+    if (specs.length === 0) rows.push({ label: name, level: st.level, max: hasSpecs ? 0 : MAX_LEVEL, set: (n) => (st.level = n), remove: () => delete t.skills[name] });
+    for (const [sp, lv] of specs) {
+      rows.push({ label: `${name} (${sp})`, level: lv, max: MAX_LEVEL, set: (n) => (st.specs[sp] = n), remove: () => delete st.specs[sp] });
+    }
+  }
+  rows.sort((a, b) => a.label.localeCompare(b.label));
+
+  const skill = el("select", {}, el("option", { value: "" }, "Add a skill..."), [...SKILLS].sort((a, b) => a.name.localeCompare(b.name)).map((d) => el("option", { value: d.name }, d.name)));
+  const spec = el("input", { type: "text", placeholder: "speciality", list: "spec-list", style: "width:130px", hidden: true });
+  const specList = el("datalist", { id: "spec-list" });
+  const level = numIn(1, 0, MAX_LEVEL, () => {}, () => {});
+  skill.addEventListener("change", () => {
+    const d = findSkill(skill.value);
+    clear(specList);
+    for (const x of d?.specialities ?? []) specList.append(el("option", { value: x }));
+    spec.hidden = !d?.specialities?.length && !d?.openSpecialities;
+    spec.value = "";
+  });
+  const add = () => {
+    const d = findSkill(skill.value);
+    if (!d) return;
+    const lv = Math.max(0, Math.min(MAX_LEVEL, Math.round(Number(level.value)) || 0));
+    const sp = spec.value.trim().toLowerCase();
+    if (!sp && d.specialities?.length && lv > 0) {
+      spec.focus();
+      return;
+    }
+    const st = (t.skills[d.name] ??= { level: 0, specs: {} });
+    if (sp) st.specs[sp] = lv;
+    else st.level = lv;
+    redraw();
+  };
+  return el(
+    "div",
+    { class: "skill-edit" },
+    el(
+      "ul",
+      { class: "skills" },
+      rows.map((r) =>
+        el(
+          "li",
+          {},
+          el("span", {}, r.label),
+          el("span", {}, numIn(r.level, 0, r.max, r.set, redraw, 46), el("button", { type: "button", class: "x", title: `Remove ${r.label}`, onclick: () => (r.remove(), redraw()) }, "×")),
+        ),
+      ),
+    ),
+    el("div", { class: "row add-skill" }, skill, spec, specList, level, el("button", { type: "button", onclick: add }, "Add")),
+    el("div", { class: "hint" }, "A skill with specialities needs one above level 0: Pilot (spacecraft) 2, not Pilot 2."),
+  );
+}
+
 /**
  * The character sheet, redrawn whenever the Traveller changes. `editable`
- * lets the name, goal and notes be typed into once creation is done.
+ * lets the name, goal and notes be typed into once creation is done; `edit`
+ * also opens the characteristics, age, skills and finances. CharSpec 14.2.
  */
-export function renderSheet(host: HTMLElement, t: Traveller, o: { editable?: boolean; onEdit?: () => void } = {}): void {
+export function renderSheet(host: HTMLElement, t: Traveller, o: { editable?: boolean; edit?: boolean; onEdit?: () => void } = {}): void {
   clear(host);
+  const redraw = () => {
+    o.onEdit?.();
+    renderSheet(host, t, o);
+  };
   const sp = findSpecies(t.speciesId);
   const title = nobleTitle(t);
   const sign = (n: number) => (n >= 0 ? `+${n}` : `${n}`);
@@ -40,7 +124,7 @@ export function renderSheet(host: HTMLElement, t: Traveller, o: { editable?: boo
         "div",
         { class: `stat${lost ? " lost" : ""}`, title: `${STAT_NAMES[s]}${lost ? `; ${lost} lost to injury` : ""}` },
         el("div", { class: "k" }, s),
-        el("div", { class: "v" }, v),
+        el("div", { class: "v" }, o.edit ? numIn(v, 0, 20, (n) => (t.stats[s] = n), redraw, 54) : v),
         el("div", { class: "m" }, `DM${sign(characteristicDM(v))}`),
       );
     });
@@ -59,10 +143,23 @@ export function renderSheet(host: HTMLElement, t: Traveller, o: { editable?: boo
     );
   });
 
-  const money: [string, string][] = [["Cash", fmtCr(t.cash)]];
-  if (t.debt) money.push(["Debt", fmtCr(t.debt)]);
-  if (t.pension) money.push(["Pension", `${fmtCr(t.pension)} a year`]);
-  if (t.shipShares) money.push(["Ship Shares", String(t.shipShares)]);
+  const money: [string, string | HTMLElement | (string | HTMLElement)[]][] = [];
+  if (o.edit) {
+    money.push(["Cash", numIn(t.cash, 0, 1e12, (n) => (t.cash = n), redraw, 130)]);
+    money.push(["Debt", numIn(t.debt, 0, 1e12, (n) => (t.debt = n), redraw, 130)]);
+    money.push(["Pension", [numIn(t.pension, 0, 1e9, (n) => (t.pension = n), redraw, 110), " a year"]]);
+    money.push(["Ship Shares", numIn(t.shipShares, 0, 10000, (n) => (t.shipShares = n), redraw, 70)]);
+  } else {
+    money.push(["Cash", fmtCr(t.cash)]);
+    if (t.debt) money.push(["Debt", fmtCr(t.debt)]);
+    if (t.pension) money.push(["Pension", `${fmtCr(t.pension)} a year`]);
+    if (t.shipShares) money.push(["Ship Shares", String(t.shipShares)]);
+  }
+  if (t.pooled) {
+    const p = t.pooled;
+    money.push(["Pooled credits", [fmtCr(p.credits), el("div", { class: "faint" }, `Their part of the ${p.ship}'s account on ${p.date}, if they left her (TravellerOne)`)]]);
+    if (p.stake) money.push(["Stake in paid-off ships", [fmtCr(p.stake), el("div", { class: "faint" }, "Their ship benefits and Ship Shares, spent on a ship now paid off: Cr1,000,000 a share from the account if they leave, as far as it holds")]]);
+  }
   if (t.clanShares) money.push(["Clan Shares", String(t.clanShares)]);
   if (t.tasMember) money.push(["TAS", "Member of the Travellers' Aid Society"]);
   if (t.skillPackage) money.push(["Skills package", t.skillPackage]);
@@ -76,11 +173,19 @@ export function renderSheet(host: HTMLElement, t: Traveller, o: { editable?: boo
       "div",
       { class: "sheet" },
       nameEl,
-      el("div", { class: "sub" }, `${sp.name}${t.gender !== "other" ? `, ${t.gender}` : ""}, age ${t.age}${t.homeworld ? `, from ${t.homeworld}` : ""}${t.slave ? ", slave" : ""}`, " ", el("span", { class: "upp" }, upp(t))),
+      el(
+        "div",
+        { class: "sub" },
+        `${sp.name}${t.gender !== "other" ? `, ${t.gender}` : ""}, age `,
+        o.edit ? numIn(t.age, 0, 999, (n) => (t.age = n), redraw, 60) : String(t.age),
+        `${t.homeworld ? `, from ${t.homeworld}` : ""}${t.slave ? ", slave" : ""}`,
+        " ",
+        el("span", { class: "upp" }, upp(t)),
+      ),
       el("div", { class: "stats" }, statBoxes),
 
       el("h2", { class: "section" }, `Skills `, el("span", { class: "faint" }, `(${totalSkillLevels(t)} of ${skillCap(t)} levels)`)),
-      skills.length ? el("ul", { class: "skills" }, skills.map((s) => el("li", {}, el("span", {}, s.name), el("span", { class: "lv" }, s.level)))) : el("p", { class: "muted" }, "None yet."),
+      o.edit ? skillEditor(t, redraw) : skills.length ? el("ul", { class: "skills" }, skills.map((s) => el("li", {}, el("span", {}, s.name), el("span", { class: "lv" }, s.level)))) : el("p", { class: "muted" }, "None yet."),
 
       t.careers.length
         ? [
