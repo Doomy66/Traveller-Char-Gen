@@ -48,8 +48,13 @@ of writing, this is 100% Claude generated to my exacting requirements.
   Start from a Core ship, any ship in the
   [Traveller Ship Designer](https://github.com/Doomy66/Traveller-Ship-Design),
   or a `.ship` file saved by it.
+- **Aiming for a role**: name a ship's post and the skill level the job
+  needs. "Roll it all for me" rolls Travellers until one has it, as
+  TravellerOne hires crew. Making one yourself, the careers, skills and
+  characteristic rolls that help the job are marked.
 - **The sheet** redrawn after every roll, printable, and exported as text or
-  Markdown. NPC crowds export as CSV.
+  Markdown, with the characteristic DM each skill is usually checked with.
+  NPC crowds export as CSV.
 - **A rules browser** showing every table as the generator reads it.
 - **Foundry VTT import**: open a character exported from Foundry's Mongoose
   Traveller 2e system and get a finished sheet to print, export or save.

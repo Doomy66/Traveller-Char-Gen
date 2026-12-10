@@ -123,9 +123,32 @@ the cap becomes Ship Shares (CRB p47).
 `Ctx.many`, `Ctx.number`, `Ctx.yes`) and every roll (`Ctx.roll`).
 
 5.2 Whoever answers implements `Answerer`: the screen, the random NPC
-answerer, a test. The engine offers a suggestion (`hint`) with each question,
+answerer, a test. The engine offers a default (`hint`) with each question,
 which the automatic answerer takes. A question with one possible answer is
-not asked.
+not asked. The default is not advice: some exist only so automatic
+Travellers differ, such as the career on "what next?" (one the Traveller
+qualifies for on 7+, picked by the name), when to stop at the end of a term
+(after 2 to 6 terms, by the name), and which of equally good benefit items to
+take. The screen marks the default with an orange border, and its key says it
+is the default an NPC would take, not advice. Advice is only ever for a role
+(5.5.1), in blue. Assigning characteristic rolls has no default: the book
+favours no characteristic, and taking the highest roll left each time would
+give every automatic Traveller its best in STR and its worst in SOC. The
+automatic answerer places the rolls at random, as if rolled in order.
+An option that would give nothing (a skill the Traveller already has at the
+level it sets, or one at the limit) is greyed with the reason ("No gain:
+already at 1") but can still be picked; it is never the default, and the
+automatic answerer takes it only when nothing else is left. That holds for
+every skill choice: events, "one of", specialities, any skill, the skills
+package, University and academy skills, talents and benefits. A skill table
+roll adds a level, so there only a skill at the limit gives nothing. Any card
+with marks on its options has a key under them saying what each mark means.
+The marks never share a colour, and each colour has one meaning: orange the
+NPC default, blue advice for the role, a dashed border a roll kept back for
+the role, grey no gain, green with a tick
+a pick on a card that takes several, a pale border the option under the mouse
+and a dotted ring keyboard focus. "Finish for me" on a manual dice card rolls
+those dice and every later one.
 
 5.3 Every answer and every die goes into a transcript. Replaying the
 transcript rebuilds the Traveller exactly. Undo replays the transcript up to
@@ -134,6 +157,42 @@ afresh. A saved `.traveller` file is the setup, settings, transcript and the
 edits made after creation.
 
 5.4 With manual dice on, every roll asks for the dice the player threw.
+
+5.5 **Aiming for a role.** The setup may name a ship's post to aim for (a
+crew position, 12), any narrower skill it offers (Engineer (j-drive)), and
+the skill level wanted, 1 to 4 (2 unless changed; a file saved before the
+level could be chosen was aimed at 1). It is kept in the settings as `aim`. It changes no rule; it changes who
+answers for the player. "Finish for me" then answers as the crew roller does
+(12): the careers and assignments that teach the job, the post's
+characteristics for the best rolls, the tables and specialities that hold
+its skill, staying in until it is at that level. "Roll it all for me" goes
+further, as TravellerOne hires crew: it rolls Travellers that way until one
+has the post's skill at that level, at most 40, and keeps the first who does
+(or the closest). That one is replayed from its transcript, so Undo works.
+The finished screen says how it went, and how many were rolled, until an
+Undo or a reopened file makes that count about some other Traveller. Going
+Home stops the rolling.
+
+5.5.1 **Hints for the role.** A player making every choice sees the job's
+choices marked in blue on each question, tagged with the post: the best rolls for
+the post's characteristics, the careers and assignments that teach it, the
+skill tables, skills and specialities that hold it, and continuing a career
+that teaches it. On the career and assignment lists the job's own come
+first, in book order, the rest after. The level aimed at is enough for the
+job, but the job's careers, assignments and staying on in them
+stay marked past it, toward a better skill, until it is at the creation limit
+of 4. "Finish for me" still finishes as the crew roller does: it starts
+adventuring once the skill is at the level aimed at and two to four terms
+are served. At level 2 every post is filled within the 40 tries almost every
+time (a Marine with Gun Combat (archaic), which no military career teaches,
+falls short about one time in thirteen). Characteristic rolls,
+which otherwise carry no default (5.2), get advice only for the post's own
+characteristics: the roll kept for each, best to the most important. For any
+other characteristic no roll is better than another for the job, so none is
+marked; a line on the card says which rolls to keep back and for what,
+and those rolls are faded and tagged ("keep for INT"), still to be picked if
+the player likes. The sheet shows how they stand while they are being made ("needs Engineer (j-drive) 1; has
+Engineer (j-drive) 0").
 
 ## 6. Applying the rules
 
@@ -172,8 +231,12 @@ DM+1 on Cash. Event DMs to one roll are spent when the player chooses.
 7.3 Item benefits are chosen from the equipment lists within the book's
 limits (CRB p47), or left to choose later. Each item shows the skill it is
 used with and the Traveller's level in it; items the Traveller has the
-skill for are listed first, best skill first, and the suggestion (which an
-NPC takes) is one of them. A repeated benefit gives the
+skill for are listed first, best skill first, and the default (which an
+NPC takes) is one of them. A Skill Augmentation (CRB p106) asks which skill
+it gives DM+1 with, from the skills held (the default is the best of them;
+rolled for a role, the job's), and is recorded as "Skill Augmentation
+(Pilot)" so other programs can read it (`augmentedSkill()`); a Traveller can
+have only one. A repeated benefit gives the
 book's alternative (another item or a skill level; armour trade-up; 25% more
 of a ship's mortgage; TAS twice is 2 Ship Shares; a second Scout Ship rolls
 again). A ship comes with 1D quirks (CRB p188).
@@ -231,6 +294,15 @@ debts paid out of cash.
 characteristics and DMs, skills with the total against the cap, careers with
 ranks and titles, finances, ships with mortgage and quirks, equipment,
 associates, traits and wounds, goal, notes and history.
+
+9.1.1 Beside each skill's level, the DM of the characteristic it is checked
+with. The book has the referee choose that for each check (CRB p59), so the
+sheet shows what the book's own example checks use: the characteristic they
+use most, or each one tied for most ("EDU +0 / SOC +1"). The table, with its
+sources, is `CHECK_STATS` in `src/rules/skills.ts`, read through
+`checkStats()`. Jack-of-all-Trades and Profession have no examples, and the
+Aslan skills Independence and Tolerance are not in the Core Rulebook, so these
+show none.
 
 9.2 Text, Markdown and (for a crowd) CSV exports; print turns the sheet light
 and drops everything else. Print asks whether to include the history, term

@@ -9,12 +9,14 @@ import {
   PSIONIC_TRAINING,
   PSIONICS,
   RESTORE_COST_PER_POINT,
+  SKILL_MAX_LEVEL,
   warDraftCareer,
 } from "../rules/tables";
 import { findSpecies } from "../rules/species";
 import type { Amount, AssociateKind, Career, Effect, SkillTableDef, Stat, TableRow } from "../rules/types";
 import { PHYSICAL } from "../rules/types";
 import {
+  clone,
   dm,
   raiseSkill,
   setSkill,
@@ -193,7 +195,8 @@ export async function rollAmount(ctx: Ctx, a: Amount | undefined, label: string)
 const MODERN_ARMS = new Set(["army", "marine", "navy"]);
 
 /** Which speciality? Asks when it matters. `level` 0 needs none. */
-async function pickSpec(ctx: Ctx, name: string, g: { spec?: string; specChoices?: string[] }, level: number | undefined): Promise<string | undefined> {
+/** `raise`: the gain is +1 (a skill table roll), not set to `level` (an event's "Pilot 1"). `limit`: the most a skill may reach. */
+async function pickSpec(ctx: Ctx, name: string, g: { spec?: string; specChoices?: string[] }, level: number | undefined, raise = false, limit = SKILL_MAX_LEVEL): Promise<string | undefined> {
   if (!hasSpecialities(name)) return undefined;
   if (level === 0) return undefined;
   if (g.spec && g.spec !== "any") return g.spec;
@@ -206,6 +209,11 @@ async function pickSpec(ctx: Ctx, name: string, g: { spec?: string; specChoices?
     label: `${name} (${s})`,
     value: s,
     ...(held[s] !== undefined ? { detail: `now ${held[s]}` } : {}),
+    // Set to a level (an event's "Steward 1"), a speciality already there gives nothing; raised by one
+    // (a skill table roll), only one already at the limit does.
+    ...(held[s] !== undefined && (raise ? held[s] >= limit : level !== undefined && held[s] >= level)
+      ? { faded: raise ? `No gain: already at the limit of ${limit}` : `No gain: already at ${held[s]}` }
+      : {}),
     ...(modern && s === "archaic" && held[s] === undefined && list.length > 1 ? { disabled: "Not in a military career: its arms are modern" } : {}),
   }));
   // Suggest raising the speciality already highest, as most players would.
@@ -239,18 +247,56 @@ export async function gainSkill(
   const t = ctx.t;
   // Glorious Empire Aslan: a Tolerance gained from an event may be taken as Diplomat instead (GE p57).
   if (name === "Tolerance" && ctx.settings.setting === "glorious-empire" && t.speciesId === "ge-aslan" && !o.spec) {
+    const as = (n: string): Gain => ({ k: "skill", name: n, ...(o.level !== undefined ? { level: o.level } : {}) });
     name = await ctx.one("Tolerance is a weakness in the Empire. Take it, or Diplomat instead?", [
-      { label: "Tolerance", value: "Tolerance" },
-      { label: "Diplomat", value: "Diplomat" },
+      { label: "Tolerance", value: "Tolerance", ...fadeNoGain(t, as("Tolerance"), o.limit) },
+      { label: "Diplomat", value: "Diplomat", ...fadeNoGain(t, as("Diplomat"), o.limit) },
     ], { hint: 1, always: true });
   }
   if (PSIONIC_TALENTS.includes(name)) {
     await gainTalent(ctx, env, name, o.level);
     return;
   }
-  const spec = await pickSpec(ctx, name, o, o.level === undefined ? (t.skills[name] ? 1 : 1) : o.level);
+  const spec = await pickSpec(ctx, name, o, o.level === undefined ? 1 : o.level, o.level === undefined, o.limit ?? SKILL_MAX_LEVEL);
   const r = o.level === undefined ? raiseSkill(t, name, spec, o.limit) : setSkill(t, name, spec, o.level, o.limit);
   reportSkill(ctx, env, name, spec, r);
+}
+
+/**
+ * Why a gain would give the Traveller nothing, if it would: a skill already at the level it sets
+ * ("already at 1"), at the limit (4 in creation, lower for some gains), or past the 3 x (INT + EDU)
+ * total. Undefined when it gives something, or when that depends on a speciality still to be chosen.
+ * CharSpec 5.2.
+ */
+export function noGainReason(t: Traveller, g: Gain, limit = SKILL_MAX_LEVEL): string | undefined {
+  switch (g.k) {
+    case "skill": {
+      if (g.specChoices || g.spec === "any") return undefined;
+      if (hasSpecialities(g.name) && g.spec === undefined && (g.level === undefined || g.level >= 1)) return undefined;
+      const r = g.level === undefined ? raiseSkill(clone(t), g.name, g.spec, limit) : setSkill(clone(t), g.name, g.spec, g.level, limit);
+      return r.ok ? undefined : r.reason;
+    }
+    case "all": {
+      const rs = g.items.map((x) => noGainReason(t, x, limit));
+      return rs.length && rs.every(Boolean) ? rs[0] : undefined;
+    }
+    default:
+      return undefined;
+  }
+}
+
+/** Why a list of effects would give nothing: only when every one is a skill gain that gives nothing. */
+export function effectsNoGain(t: Traveller, effects: Effect[]): string | undefined {
+  if (!effects.length || !effects.every((e) => e.t === "gain")) return undefined;
+  const rs = effects.map((e) => noGainReason(t, parseGain((e as { what: string }).what)));
+  return rs.every(Boolean) ? rs[0] : undefined;
+}
+
+const noGain = (reason: string | undefined) => (reason ? { faded: `No gain: ${reason}` } : {});
+
+/** `{ faded }` for an option whose gain would give nothing, else `{}` (CharSpec 5.2). A gain given as text is parsed. */
+export function fadeNoGain(t: Traveller, g: Gain | string, limit = SKILL_MAX_LEVEL): { faded?: string } {
+  return noGain(noGainReason(t, typeof g === "string" ? parseGain(g) : g, limit));
 }
 
 /** Apply a parsed gain (skill, characteristic, share, cash, choice). */
@@ -281,7 +327,12 @@ export async function applyGain(ctx: Ctx, env: Env | undefined, g: Gain, label?:
     case "talent": {
       const talent = await ctx.one(
         "Which psionic talent?",
-        PSIONIC_TALENTS.map((x) => ({ label: x, value: x, ...(t.skills[x] ? { detail: `now ${t.skills[x]!.level}` } : {}) })),
+        // A talent not yet held is an attempt to learn it; one held gives nothing only at its limit or level.
+        PSIONIC_TALENTS.map((x) => ({
+          label: x,
+          value: x,
+          ...(t.skills[x] ? { detail: `now ${t.skills[x]!.level}`, ...fadeNoGain(t, { k: "skill", name: x, ...(g.level !== undefined ? { level: g.level } : {}) }) } : {}),
+        })),
       );
       return gainTalent(ctx, env, talent, g.level);
     }
@@ -306,7 +357,7 @@ export async function applyGain(ctx: Ctx, env: Env | undefined, g: Gain, label?:
       const usable = opts.length > 0 ? opts : g.options;
       const pick = await ctx.one(
         label ?? env?.context ?? "Choose one",
-        usable.map((x) => ({ label: describeGain(x), value: x })),
+        usable.map((x) => ({ label: describeGain(x), value: x, ...noGain(noGainReason(t, x)) })),
       );
       return applyGain(ctx, env, pick);
     }
@@ -356,7 +407,9 @@ export async function anySkill(ctx: Ctx, env: Env | undefined, level?: number, e
     level === undefined ? "Increase any skill by one level" : `Gain any skill at level ${level}`,
     names.map((n) => {
       const lv = skillLevel(t, n);
-      return { label: n, value: n, ...(lv !== undefined ? { detail: `now ${lv}` } : {}) };
+      // A skill the gain can't raise (at the limit, or already at the level given) is greyed (CharSpec 5.2).
+      const why = noGainReason(t, { k: "skill", name: n, ...(level !== undefined ? { level } : {}) }, limit);
+      return { label: n, value: n, ...(lv !== undefined ? { detail: `now ${lv}` } : {}), ...noGain(why) };
     }),
   );
   await gainSkill(ctx, env, name, { ...(level !== undefined ? { level } : {}), ...(limit !== undefined ? { limit } : {}) });
@@ -683,7 +736,11 @@ export async function applyEffect(ctx: Ctx, env: Env, e: Effect): Promise<void> 
     case "improveExisting":
       return improveExisting(ctx, env);
     case "choose": {
-      const pick = await ctx.one(e.prompt ?? env.context ?? "Choose", e.options.map((o) => ({ label: o.label, value: o })), { always: true, ...(e.prompt && env.context ? { detail: env.context } : {}) });
+      const pick = await ctx.one(
+        e.prompt ?? env.context ?? "Choose",
+        e.options.map((o) => ({ label: o.label, value: o, ...noGain(effectsNoGain(t, o.effects)) })),
+        { always: true, ...(e.prompt && env.context ? { detail: env.context } : {}) },
+      );
       ctx.log(`Chose: ${pick.label}.`, "info");
       return applyEffects(ctx, env, pick.effects);
     }
@@ -898,7 +955,11 @@ export const SPECIALS: Record<string, (ctx: Ctx, env: Env, args: Record<string, 
     const skill = String(args.skill ?? "Science");
     const n = Number(args.count ?? 2);
     const specs = findSkill(skill)?.specialities ?? [];
-    const picks = await ctx.many(`Raise ${n} different specialities of ${skill}`, specs.map((s) => ({ label: `${skill} (${s})`, value: s })), n);
+    const picks = await ctx.many(
+      `Raise ${n} different specialities of ${skill}`,
+      specs.map((s) => ({ label: `${skill} (${s})`, value: s, ...fadeNoGain(ctx.t, { k: "skill", name: skill, spec: s }) })),
+      n,
+    );
     for (const spec of picks) await gainSkill(ctx, env, skill, { spec });
   },
   async injuryBest2(ctx, env) {

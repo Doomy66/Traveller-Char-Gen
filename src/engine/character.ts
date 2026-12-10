@@ -297,13 +297,46 @@ export function hasSkill(t: Traveller, name: string): boolean {
   return t.skills[name] !== undefined;
 }
 
+/**
+ * Skill Augmentation (CRB p106): DM+1 with one skill the Traveller already has at 0 or more, and only
+ * one per Traveller. The skill is kept in the possession's name, "Skill Augmentation (Pilot)".
+ */
+export const SKILL_AUGMENTATION = "Skill Augmentation";
+
+/** The possession name for a Skill Augmentation fitted for a skill. */
+export function skillAugmentationName(skill: string): string {
+  return `${SKILL_AUGMENTATION} (${skill})`;
+}
+
+/** The skill the Traveller's Skill Augmentation gives DM+1 with, if they have one fitted. */
+export function augmentedSkill(t: Traveller): string | undefined {
+  for (const p of t.possessions) {
+    const m = /^Skill Augmentation \((.+)\)$/.exec(p.name);
+    if (m) return m[1];
+  }
+  return undefined;
+}
+
+/** Whether the Traveller already has a Skill Augmentation (one is the most allowed). */
+export function hasSkillAugmentation(t: Traveller): boolean {
+  return t.possessions.some((p) => p.name === SKILL_AUGMENTATION || p.name.startsWith(`${SKILL_AUGMENTATION} (`));
+}
+
+/** The skills a Skill Augmentation can be fitted for, with the best level held in each: every skill held but Jack-of-all-Trades. */
+export function augmentableSkills(t: Traveller): { skill: string; level: number }[] {
+  return Object.keys(t.skills)
+    .filter((n) => n !== "Jack-of-all-Trades")
+    .sort((a, b) => a.localeCompare(b))
+    .map((n) => ({ skill: n, level: skillLevel(t, n) ?? 0 }));
+}
+
 /** Display form: "Gun Combat (slug) 2", "Electronics 0". A skill with specialities shows its specialities, or the skill at 0 if it has none. */
-export function skillList(t: Traveller): { name: string; level: number }[] {
-  const out: { name: string; level: number }[] = [];
+export function skillList(t: Traveller): { name: string; level: number; skill: string; spec?: string }[] {
+  const out: { name: string; level: number; skill: string; spec?: string }[] = [];
   for (const [name, s] of Object.entries(t.skills)) {
     const specs = Object.entries(s.specs);
-    if (specs.length === 0) out.push({ name, level: s.level });
-    else for (const [sp, lv] of specs) out.push({ name: `${name} (${sp})`, level: lv });
+    if (specs.length === 0) out.push({ name, level: s.level, skill: name });
+    else for (const [sp, lv] of specs) out.push({ name: `${name} (${sp})`, level: lv, skill: name, spec: sp });
   }
   return out.sort((a, b) => a.name.localeCompare(b.name));
 }

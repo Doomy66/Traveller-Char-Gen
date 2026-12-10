@@ -1,4 +1,4 @@
-import type { Source } from "./types";
+import type { Source, Stat } from "./types";
 
 /**
  * The skill list, CRB pp58-72, with each skill's specialities. A Traveller
@@ -153,3 +153,85 @@ export const BACKGROUND_SKILLS = [
   "Survival",
   "Vacc Suit",
 ];
+
+/**
+ * The characteristics a skill is checked with, as the Core Rulebook's own example checks use them.
+ * The book has the referee choose the characteristic for each check (CRB p59), so no skill has a
+ * fixed one; this lists the one its examples use most, or every one tied for most. Counted from
+ * the example checks in each skill's description (CRB pp64-72), with those elsewhere in the book
+ * where they settle it: Admin and Broker (Trade), Engineer (space combat and jump), Pilot (fuel
+ * scooping, p156). A speciality with examples of its own has its own entry; others take the skill's.
+ * Animals (veterinary) points to Medic. Jack-of-all-Trades and Profession give none. Psionic talents
+ * are all checked with PSI (CRB pp228-237).
+ */
+const CHECK_STATS: Readonly<Record<string, readonly Stat[]>> = {
+  admin: ["EDU"],
+  advocate: ["EDU", "SOC", "INT"],
+  animals: ["DEX", "INT"],
+  "animals/handling": ["DEX"],
+  "animals/veterinary": ["EDU"],
+  "animals/training": ["INT"],
+  art: ["INT"],
+  "art/performer": ["EDU", "INT"],
+  "art/holography": ["DEX"],
+  "art/instrument": ["EDU"],
+  "art/visual media": ["INT"],
+  "art/write": ["INT"],
+  astrogation: ["EDU"],
+  athletics: ["DEX"],
+  "athletics/dexterity": ["DEX"],
+  "athletics/endurance": ["END"],
+  "athletics/strength": ["STR"],
+  broker: ["SOC"],
+  carouse: ["END", "SOC"],
+  deception: ["INT"],
+  diplomat: ["SOC", "EDU", "INT"],
+  drive: ["DEX"],
+  "drive/mole": ["INT", "DEX"],
+  electronics: ["INT"],
+  "electronics/comms": ["EDU", "INT"],
+  "electronics/computers": ["INT"],
+  "electronics/remote ops": ["DEX"],
+  "electronics/sensors": ["INT"],
+  engineer: ["INT"],
+  "engineer/m-drive": ["INT"],
+  "engineer/j-drive": ["EDU"],
+  "engineer/life support": ["EDU"],
+  "engineer/power": ["INT"],
+  explosives: ["EDU"],
+  flyer: ["DEX"],
+  gambler: ["INT"],
+  gunner: ["DEX", "INT"],
+  "gunner/turret": ["DEX"],
+  "gunner/ortillery": ["INT"],
+  "gunner/screen": ["DEX"],
+  "gunner/capital": ["INT"],
+  "gun combat": ["DEX"],
+  "heavy weapons": ["DEX", "INT"],
+  investigate: ["INT"],
+  language: ["EDU"],
+  leadership: ["SOC"],
+  mechanic: ["INT", "EDU"],
+  medic: ["EDU"],
+  melee: ["STR", "DEX"],
+  navigation: ["INT"],
+  persuade: ["SOC"],
+  pilot: ["DEX"],
+  recon: ["INT"],
+  science: ["EDU", "INT"],
+  seafarer: ["END"],
+  stealth: ["DEX"],
+  steward: ["EDU", "SOC"],
+  streetwise: ["INT"],
+  survival: ["EDU"],
+  tactics: ["INT"],
+  "vacc suit": ["EDU"],
+};
+
+/** The characteristics the book's examples check a skill with (see CHECK_STATS); empty if none. CharSpec 9.1. */
+export function checkStats(name: string, spec?: string): readonly Stat[] {
+  const bySpec = spec ? CHECK_STATS[`${name}/${spec}`.toLowerCase()] : undefined;
+  if (bySpec) return bySpec;
+  if (findSkill(name)?.group === "psionic") return ["PSI"];
+  return CHECK_STATS[name.toLowerCase()] ?? [];
+}

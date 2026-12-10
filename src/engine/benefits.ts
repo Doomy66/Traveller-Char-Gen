@@ -10,9 +10,9 @@ import {
   SHIP_QUIRKS,
 } from "../rules/tables";
 import type { Career } from "../rules/types";
-import { skillLevel, type CareerRecord, type Traveller } from "./character";
+import { augmentableSkills, hasSkillAugmentation, skillAugmentationName, skillLevel, type CareerRecord, type Traveller } from "./character";
 import type { Ctx } from "./context";
-import { applyGain, changeStat, gainSkill, newTermState, type Env } from "./effects";
+import { applyGain, changeStat, fadeNoGain, gainSkill, newTermState, type Env } from "./effects";
 import { describeGain, parseBenefit, type Gain } from "./grammar";
 
 /**
@@ -132,7 +132,7 @@ export async function musterOut(ctx: Ctx, rec: CareerRecord): Promise<void> {
 export async function applyBenefit(ctx: Ctx, env: Env, g: Gain): Promise<boolean> {
   const t = ctx.t;
   if (g.k === "choice") {
-    const pick = await ctx.one("Choose a benefit", g.options.map((o) => ({ label: describeGain(o), value: o })), { always: true });
+    const pick = await ctx.one("Choose a benefit", g.options.map((o) => ({ label: describeGain(o), value: o, ...fadeNoGain(t, o) })), { always: true });
     return applyBenefit(ctx, env, pick);
   }
   if (g.k === "all") {
@@ -170,7 +170,7 @@ export async function applyBenefit(ctx: Ctx, env: Env, g: Gain): Promise<boolean
       }
       return false;
     case "Blade":
-      if (repeat && (await ctx.one("Blade again", [{ label: "Another blade", value: false }, { label: "Melee (blade) +1", value: true }], { always: true }))) {
+      if (repeat && (await ctx.one("Blade again", [{ label: "Another blade", value: false }, { label: "Melee (blade) +1", value: true, ...fadeNoGain(t, "Melee (blade)") }], { always: true }))) {
         await gainSkill(ctx, env, "Melee", { spec: "blade" });
         return false;
       }
@@ -210,8 +210,8 @@ export async function applyBenefit(ctx: Ctx, env: Env, g: Gain): Promise<boolean
       if (repeat) {
         const which = await ctx.one("Scientific Equipment again", [
           { label: "Another piece of equipment", value: "item" },
-          { label: "Electronics +1", value: "Electronics" },
-          { label: "Science +1", value: "Science" },
+          { label: "Electronics +1", value: "Electronics", ...fadeNoGain(t, "Electronics") },
+          { label: "Science +1", value: "Science", ...fadeNoGain(t, "Science") },
         ], { always: true });
         if (which !== "item") {
           await gainSkill(ctx, env, which);
@@ -222,7 +222,7 @@ export async function applyBenefit(ctx: Ctx, env: Env, g: Gain): Promise<boolean
       return false;
     case "Personal Vehicle":
       if (repeat) {
-        const which = await ctx.one("Personal Vehicle again", [{ label: "Drive +1", value: "Drive" }, { label: "Flyer +1", value: "Flyer" }], { always: true });
+        const which = await ctx.one("Personal Vehicle again", [{ label: "Drive +1", value: "Drive", ...fadeNoGain(t, "Drive") }, { label: "Flyer +1", value: "Flyer", ...fadeNoGain(t, "Flyer") }], { always: true });
         await gainSkill(ctx, env, which);
         return false;
       }
@@ -247,7 +247,7 @@ export async function applyBenefit(ctx: Ctx, env: Env, g: Gain): Promise<boolean
       return false;
     case "Ship's Boat":
       if (repeat) {
-        const which = await ctx.one("Ship's Boat again", [{ label: "Pilot (small craft) +1", value: "pilot" }, { label: "A Ship Share", value: "share" }], { always: true });
+        const which = await ctx.one("Ship's Boat again", [{ label: "Pilot (small craft) +1", value: "pilot", ...fadeNoGain(t, "Pilot (small craft)") }, { label: "A Ship Share", value: "share" }], { always: true });
         if (which === "pilot") await gainSkill(ctx, env, "Pilot", { spec: "small craft" });
         else {
           t.shipShares++;
@@ -307,7 +307,7 @@ async function weaponSkill(ctx: Ctx): Promise<{ name: string; spec?: string } | 
   const t = ctx.t;
   const weapons = t.possessions.filter((p) => p.skill);
   if (weapons.length === 0) return { name: "Gun Combat" };
-  const w = await ctx.one("Which weapon's skill?", weapons.map((p) => ({ label: `${p.name} (${p.skill})`, value: p })));
+  const w = await ctx.one("Which weapon's skill?", weapons.map((p) => ({ label: `${p.name} (${p.skill})`, value: p, ...fadeNoGain(t, p.skill!) })));
   const m = /^(.+?)(?: \((.+)\))?$/.exec(w.skill!)!;
   return m[2] ? { name: m[1]!, spec: m[2] } : { name: m[1]! };
 }
@@ -344,7 +344,14 @@ export async function pickItem(ctx: Ctx, benefit: string, filter: (i: Item) => b
   const options = [
     ...rated.map((x) => {
       const detail = [x.i.stats, skillNote(x)].filter(Boolean).join(" · ");
-      return { label: `${x.i.name} (${/\bTL\d/.test(x.i.name) ? "" : `TL${x.i.tl}, `}${fmt(x.i.cost)})`, value: x.i as Item | null, ...(detail ? { detail } : {}) };
+      // Skill Augmentation: one per Traveller, fitted to a skill already held (CRB p106).
+      const noAug = x.i.id === "skill-augmentation" && (hasSkillAugmentation(t) ? "You can have only one skill augmentation" : !augmentableSkills(t).length ? "No skill to fit it to" : undefined);
+      return {
+        label: `${x.i.name} (${/\bTL\d/.test(x.i.name) ? "" : `TL${x.i.tl}, `}${fmt(x.i.cost)})`,
+        value: x.i as Item | null,
+        ...(detail ? { detail } : {}),
+        ...(noAug ? { disabled: noAug } : {}),
+      };
     }),
     { label: "Choose later (note it on the sheet)", value: null as Item | null },
   ];
@@ -353,7 +360,11 @@ export async function pickItem(ctx: Ctx, benefit: string, filter: (i: Item) => b
   const top = rated.map((x, n) => ({ x, n })).filter(({ x }) => x.lv !== -1 && rank(x) === best);
   const hint = top.length ? top[hashOf(`${t.name}/${benefit}/${t.possessions.length}`) % top.length]!.n : undefined;
   const pick = await ctx.one(`${benefit}: choose one`, options, { always: true, ...(hint !== undefined ? { hint } : {}) });
-  if (pick) {
+  if (pick?.id === "skill-augmentation") {
+    const skill = await skillAugmentationFor(ctx);
+    ctx.t.possessions.push({ name: skillAugmentationName(skill), detail: `DM+1 with ${skill}`, cost: pick.cost, source: `Benefit: ${benefit}` });
+    ctx.log(`${benefit}: Skill Augmentation, DM+1 with ${skill}.`, "benefit");
+  } else if (pick) {
     ctx.t.possessions.push({
       name: pick.name,
       ...(pick.stats ? { detail: pick.stats } : {}),
@@ -366,6 +377,16 @@ export async function pickItem(ctx: Ctx, benefit: string, filter: (i: Item) => b
     ctx.t.possessions.push({ name: `${benefit} (to choose)`, source: `Benefit: ${benefit}` });
     ctx.log(`${benefit}: to be chosen later.`, "benefit");
   }
+}
+
+/** Which skill a Skill Augmentation is fitted for (CRB p106). The default is the best skill held, varied by name between equals. */
+async function skillAugmentationFor(ctx: Ctx): Promise<string> {
+  const t = ctx.t;
+  const skills = augmentableSkills(t);
+  const best = Math.max(...skills.map((s) => s.level));
+  const top = skills.map((s, i) => ({ s, i })).filter(({ s }) => s.level === best);
+  const hint = top[hashOf(`${t.name}/augmentation`) % top.length]!.i;
+  return ctx.one("Skill Augmentation: DM+1 with which skill?", skills.map((s) => ({ label: `${s.skill} ${s.level}`, value: s.skill })), { always: true, hint });
 }
 
 async function rollQuirk(ctx: Ctx, column: "trader" | "military" | "other"): Promise<string> {

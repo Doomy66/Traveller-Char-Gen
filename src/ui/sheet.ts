@@ -2,7 +2,7 @@ import { skillCap, skillList, totalSkillLevels, upp, type Traveller } from "../e
 import { rankTitle } from "../engine/effects";
 import { careerLine, nobleTitle } from "../engine/export";
 import { findCareer, hasCareer } from "../rules/careers/index";
-import { findSkill, SKILLS } from "../rules/skills";
+import { checkStats, findSkill, SKILLS } from "../rules/skills";
 import { findSpecies } from "../rules/species";
 import { characteristicDM, STAT_NAMES } from "../rules/tables";
 import type { Stat } from "../rules/types";
@@ -91,7 +91,7 @@ function skillEditor(t: Traveller, redraw: () => void): HTMLElement {
  * lets the name, goal and notes be typed into once creation is done; `edit`
  * also opens the characteristics, age, skills and finances. CharSpec 14.2.
  */
-export function renderSheet(host: HTMLElement, t: Traveller, o: { editable?: boolean; edit?: boolean; onEdit?: () => void } = {}): void {
+export function renderSheet(host: HTMLElement, t: Traveller, o: { editable?: boolean; edit?: boolean; onEdit?: () => void; aim?: string } = {}): void {
   clear(host);
   const redraw = () => {
     o.onEdit?.();
@@ -182,10 +182,35 @@ export function renderSheet(host: HTMLElement, t: Traveller, o: { editable?: boo
         " ",
         el("span", { class: "upp" }, upp(t)),
       ),
+      o.aim ? el("div", { class: "aim no-print" }, o.aim) : null,
       el("div", { class: "stats" }, statBoxes),
 
       el("h2", { class: "section" }, `Skills `, el("span", { class: "faint" }, `(${totalSkillLevels(t)} of ${skillCap(t)} levels)`)),
-      o.edit ? skillEditor(t, redraw) : skills.length ? el("ul", { class: "skills" }, skills.map((s) => el("li", {}, el("span", {}, s.name), el("span", { class: "lv" }, s.level)))) : el("p", { class: "muted" }, "None yet."),
+      o.edit
+        ? skillEditor(t, redraw)
+        : skills.length
+          ? el(
+              "ul",
+              { class: "skills" },
+              skills.map((s) => {
+                // The DMs of the characteristics the book's examples check it with (rules/skills.ts checkStats), beside the level.
+                const dms = checkStats(s.skill, s.spec)
+                  .filter((st) => t.stats[st] !== undefined)
+                  .map((st) => ({ st, d: characteristicDM(t.stats[st]!) }));
+                return el(
+                  "li",
+                  {},
+                  el("span", {}, s.name),
+                  el(
+                    "span",
+                    { class: "sdm", title: dms.length ? `Checked with ${dms.map((x) => STAT_NAMES[x.st]).join(" or ")} in the Core Rulebook's examples; the referee picks for each check` : "" },
+                    dms.flatMap((x, i) => [i ? " / " : "", el("span", { class: x.d ? "" : "zero" }, `${x.st} ${sign(x.d)}`)]),
+                  ),
+                  el("span", { class: "lv" }, s.level),
+                );
+              }),
+            )
+          : el("p", { class: "muted" }, "None yet."),
 
       t.careers.length
         ? [

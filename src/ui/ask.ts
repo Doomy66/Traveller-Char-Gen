@@ -9,7 +9,10 @@ import { clear, el } from "./dom";
 export class ScreenAnswerer implements Answerer {
   auto = false;
   private pending: { resolve: (v: number[]) => void; card: HTMLElement } | undefined;
-  private readonly fallback: Answerer;
+  /** Answers "Finish for me" and auto mode: random with the hints, or steered toward a role. */
+  fallback: Answerer;
+  /** A role the player is aiming for: the options to mark as the job's choices. CharSpec 5.5. */
+  roleHint?: { name: string; pick: (a: Ask) => number[]; suggest?: (a: Ask) => { pick: number[]; note: string; reserved: Map<number, string> } | undefined };
 
   constructor(
     private host: () => HTMLElement,
@@ -71,11 +74,27 @@ export class ScreenAnswerer implements Answerer {
           if (e.key === "Enter") n === inputs.length - 1 ? go() : inputs[n + 1]!.focus();
         }),
       );
-      this.pending = { resolve: () => {}, card };
+      // "Finish for me" on this card rolls the dice for you, as it does for every one after.
+      this.pending = { resolve: () => resolve(Array.from({ length: count }, () => 1 + Math.floor(Math.random() * 6))), card };
       this.host().append(card);
       this.onAsk();
       inputs[0]!.focus();
     });
+  }
+
+  /** A key to the marks on this card's options, only those it shows. */
+  private legend(a: Ask, hint: Set<number>, role: Set<number>, reserved: Map<number, string>): HTMLElement | null {
+    // A number box has no options to mark: its hint is only the value it starts at.
+    if (a.kind === "number") return null;
+    const live = (i: number) => i >= 0 && i < a.options.length && !a.options[i]!.disabled;
+    const parts: (HTMLElement | string)[] = [];
+    if (a.kind === "many") parts.push(el("span", { class: "key picked" }, "\u2713 Green"), " your picks so far; pick again to undo. ");
+    // One meaning per colour: orange is only ever the NPC default, blue only ever advice for the role.
+    if ([...hint].some(live)) parts.push(el("span", { class: "key hinted" }, "Orange border"), " the default an NPC would take; not advice. ");
+    if ([...role].some(live)) parts.push(el("span", { class: "key role" }, this.roleHint!.name), ` advice: helps toward the ${this.roleHint!.name}'s job. `);
+    if ([...reserved.keys()].some(live)) parts.push(el("span", { class: "key reserved" }, "Dashed"), " keep for the job's characteristics still to come; you can still pick it. ");
+    if (a.options.some((o, i) => o.faded && live(i))) parts.push(el("span", { class: "key faded" }, "Greyed"), " gives nothing now, for the reason on it; you can still pick it. ");
+    return parts.length ? el("p", { class: "legend" }, parts) : null;
   }
 
   /** Drop any question on screen (undo, restart). */
@@ -90,7 +109,28 @@ export class ScreenAnswerer implements Answerer {
       this.pending = undefined;
       resolve(v);
     };
+    // Orange: the engine's default, what an NPC would take. Blue: advice for the role, the
+    // characteristic rolls included (its note and the rolls kept back come from `suggest`).
+    const advice = this.roleHint?.suggest?.(a);
     const hint = new Set(a.hint ?? []);
+    const hintText = "The default an NPC would take; not advice";
+    const role = new Set([...(this.roleHint?.pick(a) ?? []), ...(advice?.pick ?? [])]);
+    // On the career and assignment lists the role's own come first, in book order, so they need no hunting for.
+    // Only the order on screen changes: each option keeps its index, so answers and replays are unaffected.
+    const roleFirst = role.size > 0 && /what next\?$|must try a career|choose an assignment$/.test(a.prompt);
+    const order = a.options.map((_, i) => i);
+    if (roleFirst) order.sort((x, y) => Number(role.has(y)) - Number(role.has(x)) || x - y);
+    const roleTitle = this.roleHint ? `For the ${this.roleHint.name}'s job` : "";
+    const reserved = advice?.reserved ?? new Map<number, string>();
+    const roleTag = (i: number) =>
+      reserved.has(i) ? el("span", { class: "keep-tag" }, `keep for ${reserved.get(i)}`) : role.has(i) ? el("span", { class: "role-tag" }, this.roleHint!.name) : null;
+    const optClass = (i: number) => `opt${hint.has(i) ? " hinted" : ""}${role.has(i) ? " role" : ""}${reserved.has(i) ? " reserved" : ""}${a.options[i]!.faded ? " faded" : ""}`;
+    const optTitle = (i: number) => a.options[i]!.faded ?? (reserved.has(i) ? `Keep this roll for ${reserved.get(i)}` : role.has(i) ? roleTitle : hint.has(i) ? hintText : "");
+    /** The line under an option's label: why it cannot be picked, why it would give nothing, or its detail. */
+    const optLine = (o: (typeof a.options)[number]) => {
+      const text = o.disabled ?? [o.faded, o.detail].filter(Boolean).join(" · ");
+      return text ? el("span", { class: "d" }, text) : null;
+    };
     let body: HTMLElement;
     let foot: HTMLElement | null = null;
     if (a.kind === "number") {
@@ -106,9 +146,9 @@ export class ScreenAnswerer implements Answerer {
       const btns = a.options.map((o, i) => {
         const b = el(
           "button",
-          { class: "opt", type: "button", disabled: !!o.disabled, title: o.disabled ?? "" },
-          el("span", {}, o.label),
-          o.detail || o.disabled ? el("span", { class: "d" }, o.disabled ?? o.detail ?? "") : null,
+          { class: optClass(i), type: "button", disabled: !!o.disabled, title: o.disabled ?? optTitle(i) },
+          el("span", {}, o.label, roleTag(i)),
+          optLine(o),
         );
         b.addEventListener("click", () => {
           if (picked.has(i)) picked.delete(i);
@@ -126,23 +166,32 @@ export class ScreenAnswerer implements Answerer {
       body = el(
         "div",
         { class: `options${a.options.length > 8 && a.options.every((o) => !o.detail) ? " grid" : ""}` },
-        a.options.map((o, i) =>
+        order.map((i) => [a.options[i]!, i] as const).map(([o, i]) =>
           el(
             "button",
             {
-              class: `opt${hint.has(i) ? " hinted" : ""}`,
+              class: optClass(i),
               type: "button",
               disabled: !!o.disabled,
-              title: o.disabled ?? (hint.has(i) ? "Suggested" : ""),
+              title: o.disabled ?? optTitle(i),
               onclick: () => done([i]),
             },
-            el("span", {}, o.label),
-            o.detail || o.disabled ? el("span", { class: "d" }, o.disabled ? `${o.disabled}` : o.detail!) : null,
+            el("span", {}, o.label, roleTag(i)),
+            optLine(o),
           ),
         ),
       );
     }
-    const card = el("div", { class: "ask" }, el("h3", {}, a.prompt), a.detail ? el("p", { class: "detail" }, a.detail) : null, body, foot);
+    const card = el(
+      "div",
+      { class: "ask" },
+      el("h3", {}, a.prompt),
+      a.detail ? el("p", { class: "detail" }, a.detail) : null,
+      advice ? el("p", { class: "detail role-note" }, advice.note) : null,
+      body,
+      foot,
+      this.legend(a, hint, role, reserved),
+    );
     return card;
   }
 }

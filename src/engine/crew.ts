@@ -56,9 +56,12 @@ export function otherPosts(t: Traveller, except: string): CrewPosition[] {
 /** The most terms a crew NPC serves while chasing the skill, to keep them young enough to hire. */
 export const CREW_MAX_TERMS = 7;
 
-/** An answerer that makes the choices someone wanting the post would make. */
-export function crewAnswerer(t: Traveller, random: () => number, p: CrewPosition, min: number, need?: ServiceNeed): Answerer {
-  const base = randomAnswerer(random);
+/**
+ * What steers someone toward a post: the careers that teach it (only the service's, when one is
+ * asked for), the assignments within them, and how strongly an option's text speaks of its skills.
+ * Shared by the crew roller and the hints for a player aiming at a role. CharSpec 5.5, 12.
+ */
+function roleSteer(T: () => Traveller, p: CrewPosition, need?: ServiceNeed) {
   const careerIds = new Set<string>();
   const careerNames = new Set<string>();
   const careerIdByName = new Map<string, string>();
@@ -79,20 +82,12 @@ export function crewAnswerer(t: Traveller, random: () => number, p: CrewPosition
     const a = aid ? c.assignments.find((x) => x.id === aid) : undefined;
     if (a) assignmentNames.add(a.name);
   }
-  // A service crew member leaves as soon as the job and rank are theirs, after one to three terms; others after two to four.
-  const stopAfter = (need ? 1 : 2) + Math.floor(random() * 3);
-  const serving = () => {
-    const cur = t.careers[t.careers.length - 1];
-    return !!cur && !cur.ended && careerIds.has(cur.careerId);
-  };
-  const enrolled = () => !need || (serving() && !!serviceRecord(t, need));
-  const ready = () => t.terms >= CREW_MAX_TERMS || (crewLevel(t, p) >= min && t.terms >= stopAfter && enrolled());
   const wanted = skillGroups(p).flat();
   const exact = wanted.map(crewSkillText);
   const names = [...new Set(wanted.map((s) => s.skill))].map((n) => new RegExp(`\\b${n.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`));
   // The post's preferred skills (CrewPosition.prefer) for the career now being served.
   const preferred = () => {
-    const now = t.careers[t.careers.length - 1]?.careerId ?? "";
+    const now = T().careers[T().careers.length - 1]?.careerId ?? "";
     return (p.prefer ?? []).filter((r) => (!r.careers || r.careers.includes(now)) && !r.except?.includes(now)).flatMap((r) => r.skills.map(crewSkillText));
   };
   const score = (o: AskOption): number => {
@@ -103,6 +98,23 @@ export function crewAnswerer(t: Traveller, random: () => number, p: CrewPosition
     for (const e of preferred()) if (text.includes(e)) s += 2;
     return s;
   };
+  return { careerIds, careerNames, careerIdByName, assignmentNames, score };
+}
+
+/** An answerer that makes the choices someone wanting the post would make (an NPC, or a Traveller aimed at a role). */
+export function crewAnswerer(tt: Traveller | (() => Traveller), random: () => number, p: CrewPosition, min: number, need?: ServiceNeed): Answerer {
+  // A Session rebuilds its Traveller on every run, so it passes a getter.
+  const T = typeof tt === "function" ? tt : () => tt;
+  const base = randomAnswerer(random);
+  const { careerIds, careerNames, careerIdByName, assignmentNames, score } = roleSteer(T, p, need);
+  // A service crew member leaves as soon as the job and rank are theirs, after one to three terms; others after two to four.
+  const stopAfter = (need ? 1 : 2) + Math.floor(random() * 3);
+  const serving = () => {
+    const cur = T().careers[T().careers.length - 1];
+    return !!cur && !cur.ended && careerIds.has(cur.careerId);
+  };
+  const enrolled = () => !need || (serving() && !!serviceRecord(T(), need));
+  const ready = () => T().terms >= CREW_MAX_TERMS || (crewLevel(T(), p) >= min && T().terms >= stopAfter && enrolled());
   const randomOf = (xs: number[]): number => xs[Math.floor(random() * xs.length)]!;
   const isFinish = (label: string) => /^(Finish|Start adventuring)/.test(label);
 
@@ -130,8 +142,8 @@ export function crewAnswerer(t: Traveller, random: () => number, p: CrewPosition
           // stops there: no other career, not even a return. The one move allowed is on to another
           // of the service's careers not yet served in, such as Fleet to Fleet Officer. If that
           // qualification fails, whatever follows makes the NPC unfit and another is rolled.
-          if (need && !serving() && t.careers.some((c) => careerIds.has(c.careerId))) {
-            const served = new Set(t.careers.map((c) => c.careerId));
+          if (need && !serving() && T().careers.some((c) => careerIds.has(c.careerId))) {
+            const served = new Set(T().careers.map((c) => c.careerId));
             const onward = enabled.filter((i) => {
               const id = careerIdByName.get(label(i));
               return id !== undefined && need.careers.includes(id) && !served.has(id);
@@ -154,7 +166,7 @@ export function crewAnswerer(t: Traveller, random: () => number, p: CrewPosition
         }
         if (/^End of term/.test(a.prompt)) {
           const find = (re: RegExp) => enabled.find((i) => re.test(label(i)));
-          const current = t.careers[t.careers.length - 1]?.careerId;
+          const current = T().careers[T().careers.length - 1]?.careerId;
           const pick = ready() ? find(/^Leave and start/) : current && careerIds.has(current) ? find(/^Continue/) : (find(/^Leave and try another/) ?? find(/^Continue/));
           return pick !== undefined ? [pick] : base.ask(a);
         }
@@ -163,7 +175,7 @@ export function crewAnswerer(t: Traveller, random: () => number, p: CrewPosition
           if (pref.length) return [randomOf(pref)];
           return base.ask(a);
         }
-        const scored = enabled.map((i) => ({ i, s: score(a.options[i]!) })).filter((x) => x.s > 0);
+        const scored = enabled.map((i) => ({ i, s: score(a.options[i]!) })).filter((x) => x.s > 0 && !a.options[x.i]!.faded);
         if (scored.length) {
           const top = Math.max(...scored.map((x) => x.s));
           return [randomOf(scored.filter((x) => x.s === top).map((x) => x.i))];
@@ -174,7 +186,7 @@ export function crewAnswerer(t: Traveller, random: () => number, p: CrewPosition
         const n = a.count ?? 1;
         const scored = enabled
           .map((i) => ({ i, s: score(a.options[i]!) }))
-          .filter((x) => x.s > 0)
+          .filter((x) => x.s > 0 && !a.options[x.i]!.faded)
           .sort((x, y) => y.s - x.s)
           .map((x) => x.i)
           .slice(0, n);
@@ -185,6 +197,89 @@ export function crewAnswerer(t: Traveller, random: () => number, p: CrewPosition
       return base.ask(a);
     },
   };
+}
+
+/**
+ * For a player aiming at a post and making every choice: the options someone wanting the job would
+ * take, to mark on screen. Only where the job gives a reason (the post's characteristics, careers
+ * and assignments that teach it, choices that hold its skills, staying in a career that teaches it);
+ * once the skill is at `min`, careers and terms are the player's own business. The screen passes the
+ * creation limit, so a player is steered toward a better skill; crewAnswerer stops once level 1 and
+ * two to four terms are reached, as TravellerOne hires. CharSpec 5.5.1.
+ */
+export function roleHints(t: Traveller, p: CrewPosition, min: number, a: Ask): number[] {
+  if (a.kind === "number") return [];
+  const T = () => t;
+  const { careerIds, careerNames, assignmentNames, score } = roleSteer(T, p);
+  const enabled = a.options.map((o, i) => (o.disabled || o.faded ? -1 : i)).filter((i) => i >= 0);
+  const label = (i: number) => a.options[i]!.label;
+  const learned = crewLevel(t, p) >= min;
+  const assign = a.kind === "one" ? /^Assign a roll to (\w+)$/.exec(a.prompt) : null;
+  if (assign) {
+    // The best rolls are kept for the post's characteristics, in their order, as crewAnswerer does.
+    const st = assign[1] as Stat;
+    const keyLeft = (p.stats ?? []).filter((k) => CORE_STATS.slice(CORE_STATS.indexOf(st)).includes(k));
+    const k = keyLeft.indexOf(st);
+    if (k < 0) return [];
+    const byValue = enabled.map((i) => ({ i, v: Number(label(i)) })).sort((x, y) => y.v - x.v);
+    return byValue[k] ? [byValue[k].i] : [];
+  }
+  if (/what next\?$|must try a career/.test(a.prompt)) return learned ? [] : enabled.filter((i) => careerNames.has(label(i)));
+  if (/choose an assignment$/.test(a.prompt)) return learned ? [] : enabled.filter((i) => assignmentNames.has(label(i)));
+  if (/^End of term/.test(a.prompt)) {
+    if (learned) return [];
+    const current = t.careers[t.careers.length - 1]?.careerId;
+    const re = current && careerIds.has(current) ? /^Continue/ : /^Leave and try another/;
+    return enabled.filter((i) => re.test(label(i)));
+  }
+  const scored = enabled.map((i) => ({ i, s: score(a.options[i]!) })).filter((x) => x.s > 0 && !a.options[x.i]!.faded);
+  if (!scored.length) return [];
+  if (a.kind === "many") return scored.map((x) => x.i);
+  const top = Math.max(...scored.map((x) => x.s));
+  return scored.filter((x) => x.s === top).map((x) => x.i);
+}
+
+/**
+ * The plain suggestion to show in place of the engine's, for a player aiming at a post, where the
+ * engine's would work against the job; undefined to leave the engine's. Assigning characteristic
+ * rolls: a characteristic of the post's own gets the roll kept for it; any other gets no
+ * suggestion, only a note of the rolls to keep. CharSpec 5.5.1.
+ */
+export function roleSuggestion(p: CrewPosition, a: Ask): number[] | undefined {
+  return roleStatAdvice(p, a)?.pick;
+}
+
+/**
+ * The suggestion for a characteristic roll aimed at a post, a line saying why, and the rolls to
+ * keep back for the post's characteristics still to come (option index to characteristic).
+ */
+export function roleStatAdvice(p: CrewPosition, a: Ask): { pick: number[]; note: string; reserved: Map<number, Stat> } | undefined {
+  const assign = a.kind === "one" ? /^Assign a roll to (\w+)$/.exec(a.prompt) : null;
+  if (!assign || !p.stats?.length) return undefined;
+  const st = assign[1] as Stat;
+  const keyLeft = p.stats.filter((k) => CORE_STATS.slice(CORE_STATS.indexOf(st)).includes(k));
+  const byValue = a.options
+    .map((o, i) => ({ i, v: o.disabled ? -1 : Number(o.label) }))
+    .filter((x) => x.v >= 0)
+    .sort((x, y) => y.v - x.v);
+  const k = keyLeft.indexOf(st);
+  const job = `For the ${p.name.toLowerCase()}'s job`;
+  const kept = keyLeft
+    .map((s, j) => ({ s, v: byValue[j]?.v }))
+    .filter((x) => x.s !== st && x.v !== undefined)
+    .map((x) => `${x.v} for ${x.s}`);
+  const reserved = new Map<number, Stat>();
+  keyLeft.forEach((s, j) => {
+    if (s !== st && byValue[j]) reserved.set(byValue[j].i, s);
+  });
+  if (k >= 0) {
+    const pick = byValue[k];
+    if (!pick) return undefined;
+    return { pick: [pick.i], reserved, note: `${job} ${st} matters: give it ${pick.v}${kept.length ? ` and keep ${kept.join(" and ")}` : ""}.` };
+  }
+  // Not one of the post's: no roll is better than another for the job, so none is suggested.
+  if (!kept.length) return undefined;
+  return { pick: [], reserved, note: `${job}, keep ${kept.join(" and ")}. ${st} can have any of the others.` };
 }
 
 export interface CrewMember {

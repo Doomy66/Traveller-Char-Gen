@@ -1,4 +1,4 @@
-import { skillLevel, type Possession, type Traveller } from "../engine/character";
+import { augmentableSkills, hasSkillAugmentation, skillAugmentationName, skillLevel, type Possession, type Traveller } from "../engine/character";
 import { ITEMS, itemSkill, type Item, type ItemCategory } from "../rules/equipment";
 import { STARTING_EQUIPMENT_LIMIT } from "../rules/tables";
 import { clear, el, fmtCr } from "./dom";
@@ -74,26 +74,40 @@ export function renderShop(host: HTMLElement, t: Traveller, purchases: Possessio
               })(),
               el("td", { class: "n" }, i.tl),
               el("td", { class: "n" }, fmtCr(i.cost)),
-              el(
-                "td",
-                {},
-                el(
-                  "button",
-                  {
-                    disabled: i.cost > allowance,
-                    title: i.cost > allowance ? "Over what is left of the allowance" : "",
-                    onclick: () => {
-                      const p: Possession = { name: i.name, cost: i.cost, source: "Bought", ...(i.stats ? { detail: i.stats } : {}), ...(i.skill ? { skill: i.skill } : {}) };
-                      purchases.push(p);
-                      t.possessions.push(p);
-                      t.cash -= i.cost;
-                      changed();
-                      draw();
+              (() => {
+                // Skill Augmentation: fitted to one skill already held, one per Traveller (CRB p106).
+                const aug = i.id === "skill-augmentation";
+                const skills = aug ? augmentableSkills(t) : [];
+                const best = Math.max(0, ...skills.map((x) => x.level));
+                const pickSkill = aug
+                  ? el("select", { title: "The skill it gives DM+1 with" }, ...skills.map((x) => el("option", { value: x.skill, selected: x.level === best && x === skills.find((y) => y.level === best) }, `${x.skill} ${x.level}`)))
+                  : null;
+                const why = i.cost > allowance ? "Over what is left of the allowance" : aug && hasSkillAugmentation(t) ? "You can have only one skill augmentation" : aug && !skills.length ? "No skill to fit it to" : "";
+                return el(
+                  "td",
+                  {},
+                  pickSkill && !why ? pickSkill : null,
+                  el(
+                    "button",
+                    {
+                      disabled: !!why,
+                      title: why,
+                      onclick: () => {
+                        const skill = pickSkill?.value;
+                        const p: Possession = skill
+                          ? { name: skillAugmentationName(skill), detail: `DM+1 with ${skill}`, cost: i.cost, source: "Bought" }
+                          : { name: i.name, cost: i.cost, source: "Bought", ...(i.stats ? { detail: i.stats } : {}), ...(i.skill ? { skill: i.skill } : {}) };
+                        purchases.push(p);
+                        t.possessions.push(p);
+                        t.cash -= i.cost;
+                        changed();
+                        draw();
+                      },
                     },
-                  },
-                  "Buy",
-                ),
-              ),
+                    "Buy",
+                  ),
+                );
+              })(),
             ),
           ),
         ),

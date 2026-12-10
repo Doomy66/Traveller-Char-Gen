@@ -1,12 +1,15 @@
 import "./style.css";
 import "./app.css";
+import { SKILL_MAX_LEVEL } from "./rules/tables";
 import { emptyTraveller, upp, type Gender, type Traveller } from "./engine/character";
-import { DEFAULT_SETTINGS, type Settings } from "./engine/context";
+import { DEFAULT_SETTINGS, type Settings, type Step } from "./engine/context";
+import { CREW_TRIES, crewAnswerer, crewLevel, roleHints, roleStatAdvice } from "./engine/crew";
 import { newSeed } from "./engine/dice";
 import { makeNpc, npcSpecies } from "./engine/npc";
 import { careerLine, toCsv, toMarkdown, toText } from "./engine/export";
 import { fromFoundry, isFoundryActor } from "./engine/foundry";
 import { fromTravellerOne, isTravellerOneSave, travellerOneCrew } from "./engine/travellerone";
+import { CREW_POSITIONS, crewSkillText, crewVariant, skillGroups, type CrewPosition } from "./rules/crew";
 import { randomName } from "./rules/names";
 import { SPECIES } from "./rules/species";
 import { ScreenAnswerer } from "./ui/ask";
@@ -34,6 +37,31 @@ const SETTINGS_STORE = "traveller-char-gen.settings";
 let session: Session | undefined;
 let answerer: ScreenAnswerer | undefined;
 let mode: "setup" | "create" | "done" | "crowd" | "crew" | "rules" | "npc" | "imported" = "setup";
+/** How many Travellers "Roll it all for me" rolled to find one for the role aimed at. */
+let aimTries: number | undefined;
+/** Bumped when the user goes Home, so a role roll still running knows to stop. */
+let homeVisits = 0;
+
+/** The post a Traveller is aiming for, with any narrower skill chosen. CharSpec 5.5. */
+function aimedPost(s: Settings): CrewPosition | undefined {
+  const p = s.aim && CREW_POSITIONS.find((x) => x.id === s.aim!.post);
+  return p ? crewVariant(p, s.aim!.option) : undefined;
+}
+
+/** The skill level a new Traveller's role is aimed at unless the setup says otherwise (CharSpec 5.5). */
+const AIM_LEVEL = 2;
+
+/** The skill level the role is aimed at; 1 in files saved before the level could be chosen. */
+function aimLevel(s: Settings): number {
+  return s.aim?.level ?? 1;
+}
+
+/** What a post needs: "Pilot (spacecraft)", "Engineer (j-drive) or Engineer (m-drive)", "Pilot (spacecraft) and Astrogation". */
+function postNeeds(p: CrewPosition): string {
+  return skillGroups(p)
+    .map((g) => g.map(crewSkillText).join(" or "))
+    .join(" and ");
+}
 
 $("landing-version").textContent = `Version ${APP_VERSION}`;
 ($("landing-help") as HTMLAnchorElement).href = HELP;
@@ -88,6 +116,7 @@ function bar(): void {
 }
 
 $("home").addEventListener("click", () => {
+  homeVisits++;
   answerer?.cancel();
   if (session?.ctx) session.ctx.aborted = true;
   leaveCrew();
@@ -137,6 +166,39 @@ function setupScreen(): void {
   const manual = check("I roll my own dice", s.manualDice, "Every roll asks for the dice you threw.");
   const group = el("input", { type: "number", min: 1, max: 12, value: String(s.groupSize), style: "width:70px" });
   fillSpecies();
+  const aimPost = el(
+    "select",
+    {},
+    el("option", { value: "" }, "No particular role"),
+    // Not remembered from the last Traveller: a role carried over unnoticed would steer this one.
+    CREW_POSITIONS.map((p) => el("option", { value: p.id }, p.name)),
+  );
+  const aimOption = el("select", {});
+  // The skill level wanted: 2 unless changed (CharSpec 5.5).
+  const aimLevelSel = el("select", { title: "The skill level the job needs" }, [1, 2, 3, 4].map((lv) => el("option", { value: String(lv), selected: lv === AIM_LEVEL }, `at level ${lv}`)));
+  const aimNote = el("div", { class: "hint" });
+  const fillAim = () => {
+    const keep = aimOption.value || "0";
+    clear(aimOption);
+    const p = CREW_POSITIONS.find((x) => x.id === aimPost.value);
+    aimOption.hidden = !p?.options?.length;
+    if (p?.options?.length) {
+      aimOption.append(
+        el("option", { value: "0" }, `Any: ${postNeeds(p)}`),
+        ...p.options.map((o, i) => el("option", { value: String(i + 1), selected: keep === String(i + 1) }, o.label)),
+      );
+    }
+    aimLevelSel.hidden = !p;
+    const lv = Number(aimLevelSel.value) || AIM_LEVEL;
+    const v = p && crewVariant(p, Number(aimOption.value) || 0);
+    aimNote.textContent = v
+      ? `The job needs ${postNeeds(v)} at level ${lv}. Roll it all for me rolls Travellers until one has it, as TravellerOne hires crew (${CREW_TRIES} at most). Finish for me, at any point, makes the choices someone wanting the job would.`
+      : "Optional: a ship's post to aim for, as TravellerOne's crew are rolled.";
+  };
+  aimPost.addEventListener("change", () => ((aimOption.value = "0"), fillAim()));
+  aimOption.addEventListener("change", fillAim);
+  aimLevelSel.addEventListener("change", fillAim);
+  fillAim();
 
   const begin = (auto: boolean) => {
     const settings: Settings = {
@@ -146,6 +208,7 @@ function setupScreen(): void {
       basicTrainingReplacesRoll: basic.box.checked,
       manualDice: manual.box.checked && !auto,
       groupSize: Math.max(1, Number(group.value) || 4),
+      ...(aimPost.value ? { aim: { post: aimPost.value, option: Number(aimOption.value) || 0, level: Number(aimLevelSel.value) || AIM_LEVEL } } : {}),
     };
     store(SETTINGS_STORE, settings);
     t.name = name.value.trim() || (auto ? randomName(Math.random, species.value) : "");
@@ -153,7 +216,9 @@ function setupScreen(): void {
     t.gender = gender.value as Gender;
     t.homeworld = homeworld.value.trim();
     session = new Session(t, settings);
-    startCreation(auto);
+    aimTries = undefined;
+    if (auto && aimedPost(settings)) void rollForRole();
+    else startCreation(auto);
   };
 
   left.append(
@@ -175,6 +240,9 @@ function setupScreen(): void {
       homeworld,
       el("label", {}, "Characteristics"),
       statMethod,
+      el("label", {}, "Aiming for"),
+      el("div", { class: "row" }, aimPost, aimOption, aimLevelSel),
+      aimNote,
       el("label", {}, "Players"),
       el("div", { class: "row" }, group, el("span", { class: "muted" }, "in the group, to share out the skills package")),
       psi.row,
@@ -216,7 +284,7 @@ function drawCreation(): void {
   const t = session.t;
   clear(histHost);
   histHost.append(historyList(t));
-  renderSheet(sheet, t, mode === "done" ? { editable: true, onEdit: () => (session!.capturePost(), autosave(), bar()) } : {});
+  renderSheet(sheet, t, mode === "done" ? { editable: true, onEdit: () => (session!.capturePost(), autosave(), bar()) } : { aim: aimProgress(t) });
   bar();
   autosave();
 }
@@ -236,6 +304,12 @@ function startCreation(auto: boolean, replay = session?.transcript ?? []): void 
   });
   if (auto) answerer.auto = true;
   const s = session;
+  const post = aimedPost(s.settings);
+  if (post) {
+    answerer.fallback = crewAnswerer(() => s.t, Math.random, post, aimLevel(s.settings));
+    // The job's careers stay marked past level 1, toward a better skill, up to the most creation allows (CharSpec 5.5.1).
+    answerer.roleHint = { name: post.name.toLowerCase(), pick: (a) => roleHints(s.t, post, SKILL_MAX_LEVEL, a), suggest: (a) => roleStatAdvice(post, a) };
+  }
   bar();
   void s.run(answerer, replay, () => drawCreation()).then(() => {
     if (session !== s || s.running) return;
@@ -245,6 +319,89 @@ function startCreation(auto: boolean, replay = session?.transcript ?? []): void 
     }
     if (s.ctx && !s.ctx.aborted) doneScreen();
   });
+}
+
+/**
+ * "Roll it all for me" with a role: roll Travellers making the choices someone
+ * wanting the job would, until one has its skill at level 1, as TravellerOne
+ * hires crew; at most CREW_TRIES, keeping the closest. The one kept is then
+ * replayed from its transcript, so Undo works on it as on any other.
+ * CharSpec 5.5.
+ */
+async function rollForRole(): Promise<void> {
+  const s = session;
+  const post = s && aimedPost(s.settings);
+  if (!s || !post) return;
+  const want = aimLevel(s.settings);
+  mode = "create";
+  show("work");
+  answerer?.cancel();
+  clear(left);
+  clear(sheet);
+  const status = el("p", { class: "muted" });
+  left.append(el("h2", { class: "section" }, `Rolling for the ${post.name.toLowerCase()}'s job`), el("p", {}, `Looking for a Traveller with ${postNeeds(post)} at level ${want}.`), status);
+  bar();
+  let best: { transcript: Step[]; level: number; tries: number } | undefined;
+  const visit = homeVisits;
+  for (let i = 1; i <= CREW_TRIES; i++) {
+    status.textContent = `Traveller ${i} of up to ${CREW_TRIES}`;
+    // Let the page draw, and let the user leave.
+    await new Promise((r) => setTimeout(r));
+    if (session !== s || mode !== "create" || homeVisits !== visit) return;
+    const probe = new Session(s.setup, s.settings);
+    await probe.run(crewAnswerer(() => probe.t, Math.random, post, want), [], () => {});
+    const level = probe.error ? -9 : probe.t.dead ? -2 : crewLevel(probe.t, post);
+    if (!best || level > best.level) best = { transcript: probe.transcript, level, tries: i };
+    if (level >= want) break;
+  }
+  if (session !== s || mode !== "create" || homeVisits !== visit || !best) return;
+  aimTries = best.level >= want ? best.tries : CREW_TRIES;
+  startCreation(true, best.transcript);
+}
+
+/** The skills a Traveller does a post's job with, at their levels: "Science (physics) 1", "Pilot (spacecraft) 2 and Astrogation 1". */
+function postHeld(t: Traveller, p: CrewPosition): string {
+  return skillGroups(p)
+    .map((g) => {
+      let best = { text: "", level: -1 };
+      for (const k of g) {
+        const e = t.skills[k.skill];
+        if (!e) continue;
+        const cands: [string, number | undefined][] = k.spec ? [[k.spec, e.specs[k.spec] ?? e.level]] : [["", e.level], ...Object.entries(e.specs)];
+        for (const [spec, level] of cands) if (level !== undefined && level > best.level) best = { text: spec ? `${k.skill} (${spec})` : k.skill, level };
+      }
+      return `${best.text} ${best.level}`;
+    })
+    .join(" and ");
+}
+
+/** While a Traveller is being made: how they stand for the role aimed at, if any. */
+function aimProgress(t: Traveller): string | undefined {
+  const post = session && aimedPost(session.settings);
+  if (!post) return undefined;
+  const level = crewLevel(t, post);
+  const want = aimLevel(session!.settings);
+  const job = `Aiming for the ${post.name.toLowerCase()}'s job: `;
+  if (level >= SKILL_MAX_LEVEL) return `${job}${postHeld(t, post)}, the most creation allows.`;
+  if (level >= want) return `${job}${postHeld(t, post)}, enough for the job; its careers stay marked, toward more.`;
+  return `${job}needs ${postNeeds(post)} ${want}${level >= 0 ? `; has ${postHeld(t, post)}` : ""}.`;
+}
+
+/** A line on the finished screen about the role aimed at, if any. */
+function aimLine(t: Traveller): HTMLElement | string {
+  const post = session && aimedPost(session.settings);
+  if (!post || t.dead) return "";
+  const level = crewLevel(t, post);
+  const want = aimLevel(session!.settings);
+  const rolled = aimTries ? ` ${aimTries === 1 ? "The first Traveller rolled." : `${aimTries} Travellers rolled.`}` : "";
+  const held = level >= 0 ? ` Has ${postHeld(t, post)}.` : "";
+  return el(
+    "p",
+    { class: level >= want ? "detail" : "detail warn" },
+    level >= want
+      ? `Aimed at the ${post.name.toLowerCase()}'s job: ${postHeld(t, post)}.${rolled}`
+      : `Aimed at the ${post.name.toLowerCase()}'s job, but no ${postNeeds(post)} at level ${want}.${held}${aimTries ? ` The closest of ${aimTries}.` : ""}`,
+  );
 }
 
 function doneScreen(): void {
@@ -259,6 +416,7 @@ function doneScreen(): void {
       { class: "ask done" },
       el("h3", {}, t.dead ? "The Traveller did not survive." : `${t.name || "Your Traveller"} is ready to travel.`),
       el("p", { class: "detail" }, `Age ${t.age}, ${fmtCr(t.cash)} in hand${t.debt ? `, ${fmtCr(t.debt)} owed` : ""}. Name them, say why they travel, and spend up to Cr10,000 on gear.`),
+      aimLine(t),
       el(
         "div",
         { class: "foot" },
@@ -280,6 +438,8 @@ function undo(): void {
   if (!session || mode === "setup") return;
   const tr = session.undoTranscript();
   if (!tr) return;
+  // The count of Travellers rolled for a role describes the one rolled, not one changed by hand.
+  aimTries = undefined;
   session.capturePost();
   startCreation(false, tr);
 }
@@ -411,6 +571,7 @@ function openSaved(s: SavedTraveller): void {
     return;
   }
   session = Session.load(s);
+  aimTries = undefined;
   startCreation(false, s.transcript);
 }
 

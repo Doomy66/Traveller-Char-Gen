@@ -1,7 +1,45 @@
 # Changelog
 
-## Unreleased
+## 1.1.0, 2026-12-10
 
+- Aim for a role. The New Traveller form can name a ship's post (pilot,
+  sensor operator, engineer and the rest), a narrower skill where the post
+  has one, and the level wanted, 2 unless you change it. "Roll it all for
+  me" then rolls Travellers the way TravellerOne hires crew, up to 40 of
+  them, until one has the skill at that level, and keeps the closest if
+  none does. Undo works on the one kept. "Finish for me" makes the choices
+  someone wanting the job would.
+- Making a Traveller yourself with a role set, the choices that help the job
+  carry a blue tag: careers, assignments, skill tables and skills, and the
+  rolls to give the job's characteristics. Rolls worth keeping for those
+  characteristics are dashed with "keep for INT". The job's careers and
+  assignments are listed first, and stay marked until the skill reaches 4.
+  The sheet shows how you stand for the job.
+- Characteristic rolls no longer come with a suggestion, and automatic
+  Travellers place them at random. Before, the highest roll left went to
+  each characteristic in turn, so every NPC had its best roll in STR and
+  its worst in SOC.
+- A choice that would give you nothing, such as a skill you already have at
+  the level it gives, is greyed with the reason ("No gain: already at 1").
+  You can still pick it. NPCs and "Finish for me" never take one while
+  anything else is left. This covers events, skill choices, specialities,
+  University and academy skills, the skills package, connections, talents
+  and benefits. A skill table roll adds a level, so there a speciality is
+  greyed only when it is at 4.
+- Each question card has a key to its marks, and each colour has one
+  meaning. Orange is the default an NPC would take, not advice. Blue is
+  advice for your role. Green with a tick is a pick on a card that takes
+  several. The option under the mouse gets a pale border.
+- The sheet's skill list shows the characteristic DM each skill is usually
+  checked with, taken from the Core Rulebook's own example checks: the
+  characteristic they use most, or each one tied ("EDU +0 / SOC +1").
+- A Skill Augmentation asks which of your skills it gives DM+1 with, and the
+  sheet records it as "Skill Augmentation (Pilot)". A Traveller can have
+  only one (CRB p106).
+- "Finish for me" on a card asking for your own dice no longer hangs. It
+  rolls them for you.
+- Crews rolled from a given seed differ from before, since NPCs now skip
+  choices that give them nothing.
 - Gunners rolled for a crew post outside the Navy (and the Aslan fleet)
   take Gunner (turret) whenever they choose a speciality: only warships
   carry bays, spinal mounts and screens. Marines may take Gunner

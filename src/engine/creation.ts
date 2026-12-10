@@ -1,6 +1,6 @@
 import { CAREERS, findCareer, hasCareer, tablesFor } from "../rules/careers/index";
 import { GE_RULES } from "../rules/careers/ge-rules";
-import { BACKGROUND_SKILLS, findSkill, hasSpecialities, PSIONIC_TALENTS } from "../rules/skills";
+import { BACKGROUND_SKILLS, findSkill, PSIONIC_TALENTS } from "../rules/skills";
 import { findSpecies } from "../rules/species";
 import {
   ACADEMIES,
@@ -31,7 +31,9 @@ import {
   checkModifier,
   gainSkill,
   mishap,
+  fadeNoGain,
   newTermState,
+  noGainReason,
   rankBonus,
   rollTableRow,
   skillRoll,
@@ -76,15 +78,16 @@ async function rollCharacteristics(ctx: Ctx): Promise<void> {
     if (ctx.settings.statMethod === "order") {
       CORE_STATS.forEach((s, i) => (values[s] = rolls[i]));
     } else {
-      // Assign each roll in turn; the hint puts the highest where the species and a generalist want it.
+      // Assign each roll in turn. No suggestion: the book favours no characteristic, and taking the
+      // highest roll left every time would give STR the best and SOC the worst. An automatic answer
+      // places the rolls at random; a role suggests its own (crew.ts roleSuggestion). CharSpec 5.2.
       const pool = [...rolls];
       for (const s of CORE_STATS) {
-        const order = pool.map((v, i) => ({ v, i })).sort((a, b) => b.v - a.v);
         const placed = CORE_STATS.filter((x) => values[x] !== undefined).map((x) => `${x} ${values[x]}`).join(", ");
         const pickIdx = await ctx.one(
           `Assign a roll to ${s}`,
           pool.map((v, i) => ({ label: String(v), value: i })),
-          { hint: order[0]!.i, always: pool.length > 1 && new Set(pool).size > 1, detail: placed ? `So far: ${placed}.` : `Rolls: ${rolls.join(", ")}.` },
+          { always:pool.length > 1 && new Set(pool).size > 1, detail: placed ? `So far: ${placed}.` : `Rolls: ${rolls.join(", ")}.` },
         );
         values[s] = pool[pickIdx]!;
         pool.splice(pickIdx, 1);
@@ -447,9 +450,10 @@ async function educationTerm(ctx: Ctx, plan: TermPlan): Promise<void> {
       return;
     }
     startTerm(ctx, "University");
-    const opts = UNIVERSITY.skills.map((s) => ({ label: s, value: s }));
-    const lv1 = await ctx.one("University: choose a skill at level 1", opts, { always: true });
-    const lv0 = await ctx.one("University: choose a second skill at level 0", opts.filter((o) => o.value !== lv1), { always: true });
+    // A skill already at the level it would give is greyed (CharSpec 5.2): background skills overlap these.
+    const opts = (level: number) => UNIVERSITY.skills.map((s) => ({ label: s, value: s, ...fadeNoGain(t, `${s} ${level}`) }));
+    const lv1 = await ctx.one("University: choose a skill at level 1", opts(1), { always: true });
+    const lv0 = await ctx.one("University: choose a second skill at level 0", opts(0).filter((o) => o.value !== lv1), { always: true });
     await applyGain(ctx, env, parseGain(`${lv1} 1`));
     await applyGain(ctx, env, parseGain(`${lv0} 0`));
     await applyGain(ctx, env, parseGain("EDU +1"));
@@ -651,7 +655,11 @@ async function careerTerm(ctx: Ctx, plan: TermPlan): Promise<string | undefined>
         if (g.k === "skill") names.add(g.name);
         if (g.k === "choice") for (const o of g.options) if (o.k === "skill") names.add(o.name);
       }
-      const three = await ctx.many("Academy graduate: raise three Service Skills to level 1", [...names].map((n) => ({ label: n, value: n })), 3);
+      const three = await ctx.many(
+        "Academy graduate: raise three Service Skills to level 1",
+        [...names].map((n) => ({ label: n, value: n, ...fadeNoGain(t, { k: "skill", name: n, level: 1 }) })),
+        3,
+      );
       for (const n of three) await gainSkill(ctx, env, n, { level: 1 });
     }
     if (rec.rank === 0) await rankBonus(ctx, env, 0);
@@ -979,7 +987,11 @@ async function finish(ctx: Ctx): Promise<void> {
       const share = Math.ceil(p.skills.length / Math.max(1, ctx.settings.groupSize));
       const picks = await ctx.many(
         `${p.name} package: pick your ${share} skill${share === 1 ? "" : "s"} (the group shares ${p.skills.length})`,
-        p.skills.map((s, i) => ({ label: `${s} 1`, value: i, ...(alreadyAtLeast(ctx, s, 1) ? { detail: "you already have this at 1+" } : {}) })),
+        // A skill already at 1 gives nothing: greyed, and never taken automatically (CharSpec 5.2).
+        p.skills.map((s, i) => {
+          const why = noGainReason(ctx.t, parseGain(`${s} 1`));
+          return { label: `${s} 1`, value: i, ...(why ? { faded: `No gain: ${why}` } : {}) };
+        }),
         share,
       );
       for (const i of picks) {
@@ -1013,13 +1025,6 @@ async function finish(ctx: Ctx): Promise<void> {
     ctx.log(`Debts paid from cash: ${fmt(paid)}.${t.debt > 0 ? ` Still owed: ${fmt(t.debt)}.` : ""}`, t.debt > 0 ? "warn" : "info");
   }
   ctx.log(`Ready to travel at age ${t.age}.`, "career");
-}
-
-function alreadyAtLeast(ctx: Ctx, text: string, level: number): boolean {
-  const g = parseGain(text);
-  if (g.k !== "skill") return false;
-  const lv = skillLevel(ctx.t, g.name, g.spec);
-  return lv !== undefined && lv >= level && (!hasSpecialities(g.name) || g.spec !== undefined);
 }
 
 export { findSkill, applyEffects };

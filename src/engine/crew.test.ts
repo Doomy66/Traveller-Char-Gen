@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { DEFAULT_SETTINGS, type Settings } from "./context";
-import { crewLevel, rollCrewMember } from "./crew";
+import { crewAnswerer, crewLevel, roleHints, roleStatAdvice, roleSuggestion, rollCrewMember } from "./crew";
 import { seededRandom } from "./dice";
 import { findCareer, hasCareer } from "../rules/careers/index";
 import { CREW_POSITIONS, CREW_PRESETS, crewSalary, findPosition } from "../rules/crew";
@@ -61,6 +61,14 @@ describe("rolling a crew", () => {
       expect(m.met, p.id).toBe(true);
     }
   }, 120000);
+
+  it("fills every post at level 2, as TravellerOne may ask", async () => {
+    for (const [i, p] of CREW_POSITIONS.entries()) {
+      const m = await rollCrewMember(p, 2, core, "human", seedsFrom(500 + i));
+      expect(m.met, p.id).toBe(true);
+      expect(crewLevel(m.t, p), p.id).toBeGreaterThanOrEqual(2);
+    }
+  }, 300000);
 
   it("finds level 2 pilots and engineers", async () => {
     for (const id of ["pilot", "engineer", "medic"]) {
@@ -306,4 +314,67 @@ describe("leaving the service", () => {
         }
     }
   }, 180000);
+});
+
+describe("a Traveller aimed at a role (CharSpec 5.5)", () => {
+  it("steers a Session's Traveller, rebuilt each run, through a getter", async () => {
+    const { Session } = await import("../ui/session");
+    const { emptyTraveller } = await import("./character");
+    const post = findPosition("engineer");
+    let met = 0;
+    for (let i = 0; i < 10; i++) {
+      const s = new Session({ ...emptyTraveller(), name: "Aimed" }, { ...DEFAULT_SETTINGS });
+      await s.run(crewAnswerer(() => s.t, seededRandom(100 + i), post, 1), [], () => {}, 500 + i);
+      expect(s.t.finished || s.t.dead).toBe(true);
+      if (!s.t.dead && crewLevel(s.t, post) >= 1) met++;
+    }
+    expect(met).toBeGreaterThan(0);
+  });
+});
+
+describe("hints for a role (CharSpec 5.5.1)", () => {
+  const ask = (prompt: string, labels: string[], kind: "one" | "many" = "one") => ({ kind, prompt, options: labels.map((label) => ({ label })) }) as Parameters<typeof roleHints>[3];
+  it("marks the careers, assignments and best rolls for the job, until it is learned", async () => {
+    const { emptyTraveller } = await import("./character");
+    const t = emptyTraveller();
+    const eng = findPosition("engineer");
+    expect(roleHints(t, eng, 1, ask("Term 1: what next?", ["Navy", "Drifter", "Merchant", "Finish"]))).toEqual([0, 2]);
+    expect(roleHints(t, eng, 1, ask("Navy: choose an assignment", ["Line/Crew", "Engineer/Gunner", "Flight"]))).toEqual([1]);
+    // EDU is the engineer's first characteristic: the best roll; INT the next best.
+    expect(roleHints(t, eng, 1, ask("Assign a roll to INT", ["7", "11", "9"]))).toEqual([2]);
+    expect(roleHints(t, eng, 1, ask("Assign a roll to STR", ["7", "11", "9"]))).toEqual([]);
+    expect(roleHints(t, eng, 1, ask("Pick a skill", ["Engineer (j-drive)", "Gunner", "Mechanic"]))).toEqual([0]);
+    t.skills.Engineer = { level: 0, specs: { "j-drive": 1 } };
+    expect(roleHints(t, eng, 1, ask("Term 2: what next?", ["Navy", "Drifter"]))).toEqual([]);
+    // The screen keeps marking them up to the creation limit, toward a better skill.
+    expect(roleHints(t, eng, 4, ask("Term 2: what next?", ["Navy", "Drifter"]))).toEqual([0]);
+    expect(roleHints(t, eng, 4, ask("Navy: choose an assignment", ["Line/Crew", "Engineer/Gunner", "Flight"]))).toEqual([1]);
+    t.skills.Engineer = { level: 0, specs: { "j-drive": 4 } };
+    expect(roleHints(t, eng, 4, ask("Term 3: what next?", ["Navy", "Drifter"]))).toEqual([]);
+  });
+  it("suggests keeping the best rolls for the job's characteristics", () => {
+    const eng = findPosition("engineer");
+    const rolls = ["7", "2", "11", "3", "6", "9"];
+    // STR is not the engineer's: no roll suggested, only 11 and 9 kept for EDU and INT.
+    expect(roleSuggestion(eng, ask("Assign a roll to STR", rolls))).toEqual([]);
+    expect(roleStatAdvice(eng, ask("Assign a roll to STR", rolls))?.note).toBe("For the engineer's job, keep 11 for EDU and 9 for INT. STR can have any of the others.");
+    expect(roleSuggestion(eng, ask("Assign a roll to INT", rolls))).toEqual([5]);
+    expect(roleSuggestion(eng, ask("Assign a roll to EDU", ["11", "6"]))).toEqual([0]);
+    expect(roleSuggestion(eng, ask("Term 1: what next?", ["Navy"]))).toBeUndefined();
+  });
+});
+
+describe("rolls kept back for a role (CharSpec 5.5.1)", () => {
+  it("names the rolls to keep for the post's characteristics still to come", () => {
+    const eng = findPosition("engineer");
+    const a = { kind: "one", prompt: "Assign a roll to STR", options: ["7", "2", "11", "3", "6", "9"].map((label) => ({ label })) } as Parameters<typeof roleStatAdvice>[1];
+    expect([...roleStatAdvice(eng, a)!.reserved]).toEqual([
+      [2, "EDU"],
+      [5, "INT"],
+    ]);
+    // On INT itself (it comes before EDU): INT gets 9, and 11 is still kept for EDU.
+    const b = { ...a, prompt: "Assign a roll to INT" };
+    expect(roleStatAdvice(eng, b)!.pick).toEqual([5]);
+    expect([...roleStatAdvice(eng, b)!.reserved]).toEqual([[2, "EDU"]]);
+  });
 });
