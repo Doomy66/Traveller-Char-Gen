@@ -151,6 +151,21 @@ describe("a post's narrower skill", () => {
     }
   }, 60000);
 
+  it("rolls gunners outside the navies with Gunner (turret), marines with ortillery too", async () => {
+    const { skillLevel } = await import("./character");
+    const gunner = findPosition("gunner");
+    let outside = 0;
+    for (let i = 0; i < 12; i++) {
+      const m = await rollCrewMember(gunner, 1, { ...DEFAULT_SETTINGS }, "human", seedsFrom(900 + i));
+      const last = m.t.careers[m.t.careers.length - 1]?.careerId ?? "";
+      if (["navy", "ge-fleet", "ge-fleet-officer"].includes(last)) continue;
+      outside++;
+      const best = Math.max(skillLevel(m.t, "Gunner", "turret") ?? -1, last === "marine" ? skillLevel(m.t, "Gunner", "ortillery") ?? -1 : -1);
+      expect(best, last).toBeGreaterThanOrEqual(1);
+    }
+    expect(outside).toBeGreaterThan(0);
+  }, 60000);
+
   it("rolls captains with Leadership, Tactics (naval), Broker or Admin, or the one asked for", async () => {
     const { crewVariant } = await import("../rules/crew");
     const { skillLevel } = await import("./character");

@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- Gunners rolled for a crew post outside the Navy (and the Aslan fleet)
+  take Gunner (turret) whenever they choose a speciality: only warships
+  carry bays, spinal mounts and screens. Marines may take Gunner
+  (ortillery) too, as orbital fire supports their landings. Navy gunners
+  still choose freely, and a post asking for one speciality still gets it.
+
 ## 1.0.0, 2026-12-05
 
 - Print asks whether to print the sheet alone (characteristics, skills,

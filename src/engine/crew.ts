@@ -90,11 +90,17 @@ export function crewAnswerer(t: Traveller, random: () => number, p: CrewPosition
   const wanted = skillGroups(p).flat();
   const exact = wanted.map(crewSkillText);
   const names = [...new Set(wanted.map((s) => s.skill))].map((n) => new RegExp(`\\b${n.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`));
+  // The post's preferred skills (CrewPosition.prefer) for the career now being served.
+  const preferred = () => {
+    const now = t.careers[t.careers.length - 1]?.careerId ?? "";
+    return (p.prefer ?? []).filter((r) => (!r.careers || r.careers.includes(now)) && !r.except?.includes(now)).flatMap((r) => r.skills.map(crewSkillText));
+  };
   const score = (o: AskOption): number => {
     const text = `${o.label} ${o.detail ?? ""}`;
     let s = 0;
     for (const e of exact) if (text.includes(e)) s += 3;
     for (const re of names) if (re.test(text)) s += 1;
+    for (const e of preferred()) if (text.includes(e)) s += 2;
     return s;
   };
   const randomOf = (xs: number[]): number => xs[Math.floor(random() * xs.length)]!;

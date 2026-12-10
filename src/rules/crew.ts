@@ -43,6 +43,13 @@ export interface CrewPosition {
    * a player making a character for the job would.
    */
   stats?: Stat[];
+  /**
+   * Skills an NPC rolled for the post prefers when offered a choice, by the career they are serving in: each rule
+   * applies to the `careers` it names (any, if none), less those it `except`s. A gunner outside the navies takes Gunner
+   * (turret), since only warships carry bays, spinal mounts and screens; a marine may take Gunner (ortillery) too, as
+   * orbital fire supports their landings (TravellerOne's user, 10 December 2026).
+   */
+  prefer?: { careers?: string[]; except?: string[]; skills: CrewSkill[] }[];
 }
 
 /** Every group of skills a post needs: its own, and any `also`. */
@@ -130,6 +137,10 @@ export const CREW_POSITIONS: CrewPosition[] = [
     salary: 2_000,
     careers: ["navy/engineer-gunner", "ge-fleet/gunner", "marine/star-marine", "rogue/pirate"],
     source: "HG p24",
+    prefer: [
+      { except: ["navy", "ge-fleet", "ge-fleet-officer"], skills: [{ skill: "Gunner", spec: "turret" }] },
+      { careers: ["marine"], skills: [{ skill: "Gunner", spec: "ortillery" }] },
+    ],
     options: ["turret", "ortillery", "screen", "capital"].map((spec) => ({ label: `Gunner (${spec})`, skills: [{ skill: "Gunner", spec }] })),
   },
   {
