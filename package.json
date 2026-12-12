@@ -1,7 +1,7 @@
 {
   "name": "traveller-char-gen",
   "private": true,
-  "version": "1.1.0",
+  "version": "1.2.0",
   "type": "module",
   "license": "SEE LICENSE IN LICENSE.md",
   "author": "Steve Burrows",

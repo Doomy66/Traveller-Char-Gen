@@ -9,7 +9,7 @@ It runs in the browser, keeps nothing on a server and sends nothing anywhere.
 A Traveller saves as a `.traveller` file on your own machine. A character
 exported from Foundry VTT's Mongoose Traveller 2e system can be opened too,
 and so can a crew member from a TravellerOne saved game. Any finished sheet
-can be edited by hand.
+can be edited by hand, and gear and augments bought for it.
 
 ## Claude
 
@@ -64,7 +64,9 @@ of writing, this is 100% Claude generated to my exacting requirements.
   ship.
 - **Editing**: change a finished sheet's characteristics, age, skills and
   money by hand, and buy gear and augments from its cash. Augments that
-  improve a characteristic raise it.
+  improve a characteristic raise it, a higher level replaces a lower one,
+  and Return beside Buy undoes a purchase. A Skill Augmentation's DM+1
+  shows on its skill's line.
 
 ## Where the numbers come from
 

@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.2.0, 2026-12-12
 
 - Editing a finished sheet also opens the equipment lists, to buy gear and
   augments out of its cash. An augment that improves a characteristic
@@ -9,6 +9,8 @@
   difference. Return, beside the Buy button of anything bought, refunds it
   and undoes what it changed, while the sheet stays open. Each item of
   equipment can also be removed by hand.
+- The starting equipment shop has Return beside Buy too, and both shops list
+  what you have bought above the items rather than below the long list.
 - A Skill Augmentation's DM+1 shows on its skill's line on the sheet, as
   "aug +1" after the characteristic DMs. It adds to checks and leaves the
   level as it is.
