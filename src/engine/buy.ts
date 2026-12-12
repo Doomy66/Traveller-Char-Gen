@@ -1,0 +1,121 @@
+import { ITEMS, itemStatChanges, type Item } from "../rules/equipment";
+import type { Stat } from "../rules/types";
+import { augmentableSkills, hasSkillAugmentation, skillAugmentationName, type Possession, type Traveller } from "./character";
+
+/**
+ * Buying gear and augments for a finished sheet, out of its cash, while it
+ * is edited (CharSpec 14.5). An augment that improves a characteristic
+ * changes it as it is fitted, and may take it above the species maximum
+ * (CRB p106). A higher level of a characteristic augment replaces the lower
+ * one already fitted, adding the difference; it costs its full price.
+ */
+
+/** A purchase made while editing, with what it changed, so Return can undo exactly that. */
+export interface Purchase {
+  p: Possession;
+  cost: number;
+  /** The changes made to characteristics, as made (after any cap or floor). */
+  stats: Partial<Record<Stat, number>>;
+  /** The lower level it replaced, where that was among the possessions, and its own purchase if it was bought while editing. */
+  replaced?: { p: Possession; at: number; was?: Purchase };
+}
+
+const baseName = (i: Item) => i.name.replace(/ \([^)]*\)$/, "");
+const level = (i: Item) => Math.max(0, ...itemStatChanges(i).map((c) => Math.abs(c.by)));
+
+/** The levels of a characteristic augment, as items: the three Strength Augmentations. Just the item itself for one without levels. */
+function levels(i: Item): Item[] {
+  if (!itemStatChanges(i).length) return [i];
+  return ITEMS.filter((x) => x.category === i.category && baseName(x) === baseName(i) && itemStatChanges(x).length);
+}
+
+/** The level of this characteristic augment already fitted, if any: Strength Augmentation (STR +1) when buying STR +2. */
+export function fittedLevel(t: Traveller, i: Item): { item: Item; p: Possession } | undefined {
+  if (!itemStatChanges(i).length) return undefined;
+  for (const x of levels(i)) {
+    const p = t.possessions.find((q) => q.name === x.name);
+    if (p) return { item: x, p };
+  }
+  return undefined;
+}
+
+/** What buying it would do to each characteristic it changes, from the level already fitted, after caps. */
+function changes(t: Traveller, i: Item): Partial<Record<Stat, number>> {
+  const from = fittedLevel(t, i)?.item;
+  const out: Partial<Record<Stat, number>> = {};
+  for (const c of itemStatChanges(i)) {
+    const now = t.stats[c.stat];
+    if (now === undefined) continue;
+    const had = from ? (itemStatChanges(from).find((x) => x.stat === c.stat)?.by ?? 0) : 0;
+    let to = now + c.by - had;
+    if (c.max !== undefined) to = Math.min(to, Math.max(c.max, now));
+    to = Math.max(0, to);
+    if (to !== now) out[c.stat] = to - now;
+  }
+  return out;
+}
+
+/** Why the Traveller cannot buy it to any purpose, whatever it costs, or undefined. */
+export function cannotBuy(t: Traveller, i: Item): string | undefined {
+  if (i.id === "skill-augmentation") {
+    if (hasSkillAugmentation(t)) return "You can have only one skill augmentation";
+    if (!augmentableSkills(t).length) return "No skill to fit it to";
+    return undefined;
+  }
+  const cs = itemStatChanges(i);
+  if (!cs.length) return undefined;
+  const fitted = fittedLevel(t, i);
+  if (fitted && level(fitted.item) >= level(i)) return fitted.item === i ? "Already fitted" : `${fitted.item.name} is fitted already`;
+  if (cs.every((c) => t.stats[c.stat] === undefined)) return `No ${cs.map((c) => c.stat).join(" or ")} to change${cs.some((c) => c.stat === "PSI") ? ": never tested for psionics" : ""}`;
+  if (!Object.keys(changes(t, i)).length) return `No gain: ${cs.map((c) => `${c.stat} ${t.stats[c.stat]}`).join(", ")} already`;
+  return undefined;
+}
+
+/** What buying it would replace, for the button: "Replaces Strength Augmentation (STR +1)". */
+export function replaces(t: Traveller, i: Item): string | undefined {
+  const f = fittedLevel(t, i);
+  return f && f.item !== i ? f.p.name : undefined;
+}
+
+/**
+ * Buy it: pay from cash, add it to the possessions, fit it. A Skill
+ * Augmentation needs the skill it is for. The purchase goes on the end of
+ * `bought`; a lower level it replaces is taken off, with its purchase if it
+ * is in `bought`, kept so Return can put both back.
+ */
+export function buyItem(t: Traveller, i: Item, o: { skill?: string; source: string }, bought: Purchase[]): Purchase {
+  const p: Possession =
+    i.id === "skill-augmentation" && o.skill
+      ? { name: skillAugmentationName(o.skill), detail: `DM+1 with ${o.skill}`, cost: i.cost, source: o.source }
+      : { name: i.name, cost: i.cost, source: o.source, ...(i.stats ? { detail: i.stats } : {}), ...(i.skill ? { skill: i.skill } : {}) };
+  const stats = changes(t, i);
+  const fitted = fittedLevel(t, i);
+  let replaced: Purchase["replaced"];
+  if (fitted && fitted.item !== i) {
+    const at = t.possessions.indexOf(fitted.p);
+    t.possessions.splice(at, 1);
+    const n = bought.findIndex((x) => x.p === fitted.p);
+    const was = n >= 0 ? bought.splice(n, 1)[0] : undefined;
+    replaced = { p: fitted.p, at, ...(was ? { was } : {}) };
+  }
+  for (const [s, d] of Object.entries(stats) as [Stat, number][]) t.stats[s] = t.stats[s]! + d;
+  t.possessions.push(p);
+  t.cash -= i.cost;
+  const x: Purchase = { p, cost: i.cost, stats, ...(replaced ? { replaced } : {}) };
+  bought.push(x);
+  return x;
+}
+
+/** Return it: refund the price, take it off, undo what it did to characteristics and put back what it replaced. */
+export function returnItem(t: Traveller, x: Purchase, bought: Purchase[]): void {
+  const n = bought.indexOf(x);
+  if (n >= 0) bought.splice(n, 1);
+  const at = t.possessions.indexOf(x.p);
+  if (at >= 0) t.possessions.splice(at, 1);
+  for (const [s, d] of Object.entries(x.stats) as [Stat, number][]) if (t.stats[s] !== undefined) t.stats[s] = t.stats[s]! - d;
+  t.cash += x.cost;
+  if (x.replaced) {
+    t.possessions.splice(Math.min(x.replaced.at, t.possessions.length), 0, x.replaced.p);
+    if (x.replaced.was) bought.push(x.replaced.was);
+  }
+}

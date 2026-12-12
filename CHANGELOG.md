@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+- Editing a finished sheet also opens the equipment lists, to buy gear and
+  augments out of its cash. An augment that improves a characteristic
+  changes it as it is fitted, so Strength Augmentation (STR +2) takes STR 7
+  to 9. A higher level replaces the lower one fitted and adds the
+  difference. Return refunds an item and undoes what it changed, while the
+  sheet stays open. Each item of equipment can also be removed by hand.
+
 ## 1.1.0, 2026-12-10
 
 - Aim for a role. The New Traveller form can name a ship's post (pilot,

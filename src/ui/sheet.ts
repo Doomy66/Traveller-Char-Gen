@@ -247,7 +247,21 @@ export function renderSheet(host: HTMLElement, t: Traveller, o: { editable?: boo
               el(
                 "tbody",
                 {},
-                t.possessions.map((p) => el("tr", {}, el("td", {}, p.name, p.detail ? el("div", { class: "faint" }, p.detail) : null), el("td", { class: "muted" }, p.source))),
+                t.possessions.map((p, n) =>
+                  el(
+                    "tr",
+                    {},
+                    el("td", {}, p.name, p.detail ? el("div", { class: "faint" }, p.detail) : null),
+                    el("td", { class: "muted" }, p.source),
+                    o.edit
+                      ? el(
+                          "td",
+                          { class: "no-print" },
+                          el("button", { type: "button", class: "x", title: `Remove ${p.name}. Nothing is refunded and characteristics stay as they are; change them by hand if need be.`, onclick: () => (t.possessions.splice(n, 1), redraw()) }, "×"),
+                        )
+                      : null,
+                  ),
+                ),
               ),
             ),
           ]

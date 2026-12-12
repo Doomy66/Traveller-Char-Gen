@@ -63,7 +63,8 @@ of writing, this is 100% Claude generated to my exacting requirements.
   left it: their part of the pooled credits and their stake in a paid-off
   ship.
 - **Editing**: change a finished sheet's characteristics, age, skills and
-  money by hand.
+  money by hand, and buy gear and augments from its cash. Augments that
+  improve a characteristic raise it.
 
 ## Where the numbers come from
 

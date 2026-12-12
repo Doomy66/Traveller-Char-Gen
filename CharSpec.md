@@ -520,3 +520,26 @@ pension, Ship Shares). Changes take effect when a box is left. A Traveller
 made here cannot replay hand changes from its transcript, so editing one
 asks first and turns it into a fixed sheet as in 13.2, marked "edited by
 hand", without Undo. An imported or edited sheet is autosaved for Resume.
+While editing, each item of equipment has a remove button. Nothing is
+refunded and characteristics are left as they are.
+
+14.5 **Buying while editing.** Editing also opens the equipment lists to buy
+from (engine/buy.ts). The shop is the one in 10.1.1 with two differences.
+The limit is the cash, not the Cr10,000 allowance, and Max TL starts at the
+highest TL in the lists. Augments are fitted as they are bought:
+- An augment whose line changes a characteristic changes it ("STR +2",
+  "STR +1, DEX +1, END -1"), and may take it above the species maximum
+  (CRB p106). Psi-taps raise PSI to 10 at most. A characteristic the
+  Traveller lacks (PSI never tested) is left alone, and an augment that
+  would change nothing is greyed.
+- A higher level of a characteristic augment replaces the lower one fitted,
+  adding the difference, and costs its full price. The same or a lower level
+  is greyed. The other augments of this kind (Muscular Bridging, Genetic
+  Microgravity Adaption, Psi-taps) can be fitted once.
+- A Skill Augmentation asks for its skill, one only (7.3).
+- Other gear and augments can be bought as often as wanted.
+Return refunds the price, takes the item off, undoes what it did to
+characteristics and puts back a lower level it replaced. Return is there
+while the sheet stays open; after that, bought gear is ordinary equipment.
+No augment in the lists that changes a characteristic costs less than
+Cr10,000, so the starting allowance never buys one.

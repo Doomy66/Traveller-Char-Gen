@@ -5,6 +5,7 @@ import { emptyTraveller, upp, type Gender, type Traveller } from "./engine/chara
 import { DEFAULT_SETTINGS, type Settings, type Step } from "./engine/context";
 import { CREW_TRIES, crewAnswerer, crewLevel, roleHints, roleStatAdvice } from "./engine/crew";
 import { newSeed } from "./engine/dice";
+import type { Purchase } from "./engine/buy";
 import { makeNpc, npcSpecies } from "./engine/npc";
 import { careerLine, toCsv, toMarkdown, toText } from "./engine/export";
 import { fromFoundry, isFoundryActor } from "./engine/foundry";
@@ -423,13 +424,13 @@ function doneScreen(): void {
         el("button", { class: "primary", onclick: () => saveFile() }, "Save"),
         el("button", { onclick: () => exportDialog(t) }, "Export"),
         el("button", { onclick: () => printSheet() }, "Print"),
-        el("button", { title: "Change characteristics, age, skills and money by hand", onclick: () => editFinished() }, "Edit"),
+        el("button", { title: "Change characteristics, age, skills and money by hand, and buy equipment and augments", onclick: () => editFinished() }, "Edit"),
         el("button", { onclick: () => setupScreen() }, "Another"),
       ),
     ),
     shopHost,
   );
-  if (!t.dead) renderShop(shopHost, t, session.post.purchases, () => (renderSheet(sheet, t, { editable: true, onEdit: () => (session!.capturePost(), autosave()) }), autosave()));
+  if (!t.dead) renderShop(shopHost, t, { kind: "starting", purchases: session.post.purchases }, () => (renderSheet(sheet, t, { editable: true, onEdit: () => (session!.capturePost(), autosave()) }), autosave()));
   drawCreation();
 }
 
@@ -659,16 +660,29 @@ function importedScreen(x: { t: Traveller; warnings: string[]; from: string }, e
   show("work");
   clear(left);
   const t = x.t;
-  const edited = () => {
+  const save = () => {
     bar();
     store(STORE, importedSave(x));
   };
+  // While editing, the shop sells from cash (CharSpec 14.5); what is bought can be returned while this screen is open.
+  const shopHost = el("div");
+  const bought: Purchase[] = [];
+  let refreshShop: (() => void) | undefined;
+  const edited = () => {
+    save();
+    refreshShop?.();
+  };
   const draw = () => renderSheet(sheet, t, { editable: true, edit: editing, onEdit: edited });
-  const editBtn = el("button", { title: "Change characteristics, age, skills and money by hand" }, editing ? "Done editing" : "Edit");
+  const drawShop = () => {
+    clear(shopHost);
+    refreshShop = editing ? renderShop(shopHost, t, { kind: "edit", bought }, () => (draw(), save())) : undefined;
+  };
+  const editBtn = el("button", { title: "Change characteristics, age, skills and money by hand, and buy equipment and augments" }, editing ? "Done editing" : "Edit");
   editBtn.addEventListener("click", () => {
     editing = !editing;
     editBtn.textContent = editing ? "Done editing" : "Edit";
     draw();
+    drawShop();
   });
   const handMade = x.from === EDITED_FROM;
   left.append(
@@ -693,10 +707,12 @@ function importedScreen(x: { t: Traveller; warnings: string[]; from: string }, e
         el("button", { onclick: () => printSheet() }, "Print"),
       ),
     ),
+    shopHost,
     el("h2", { class: "section" }, "From the file"),
     historyList(t),
   );
   draw();
+  drawShop();
   bar();
   if (editing) store(STORE, importedSave(x));
 }

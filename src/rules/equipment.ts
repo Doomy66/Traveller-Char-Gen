@@ -1,4 +1,4 @@
-import type { Source } from "./types";
+import type { Source, Stat } from "./types";
 
 /**
  * Equipment data: Traveller Core Rulebook Update 2022 (equipment chapter,
@@ -53,6 +53,20 @@ export function itemSkill(i: Item): { name: string; spec?: string; min: number }
   if (!text) return undefined;
   const m = /^(.+?)(?: \((.+)\))?(?: (\d+))?$/.exec(text.trim())!;
   return { name: m[1]!, ...(m[2] ? { spec: m[2] } : {}), min: m[3] ? Number(m[3]) : 0 };
+}
+
+/**
+ * The characteristics an augment changes as it is fitted, read from its
+ * stats line: "STR +1, DEX +1, END -1". "PSI +2 (max 10)" raises it no
+ * higher than 10. Empty for anything else (CRB p106).
+ */
+export function itemStatChanges(i: Item): { stat: Stat; by: number; max?: number }[] {
+  if (i.category !== "augment") return [];
+  return [...(i.stats ?? "").matchAll(/\b(STR|DEX|END|INT|EDU|SOC|PSI) ([+-]\d+)(?: \(max (\d+)\))?/g)].map((m) => ({
+    stat: m[1] as Stat,
+    by: Number(m[2]),
+    ...(m[3] ? { max: Number(m[3]) } : {}),
+  }));
 }
 
 const crb = (page: number): Source => ({ book: "CRB", page });
