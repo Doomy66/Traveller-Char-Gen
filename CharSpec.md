@@ -236,7 +236,9 @@ NPC takes) is one of them. A Skill Augmentation (CRB p106) asks which skill
 it gives DM+1 with, from the skills held (the default is the best of them;
 rolled for a role, the job's), and is recorded as "Skill Augmentation
 (Pilot)" so other programs can read it (`augmentedSkill()`); a Traveller can
-have only one. A repeated benefit gives the
+have only one. It leaves the skill's level alone, so the level-4 limit of
+creation (CRB p18) does not touch it. The sheet shows "aug +1" after the
+characteristic DMs on each line of that skill. A repeated benefit gives the
 book's alternative (another item or a skill level; armour trade-up; 25% more
 of a ship's mortgage; TAS twice is 2 Ship Shares; a second Scout Ship rolls
 again). A ship comes with 1D quirks (CRB p188).
@@ -539,7 +541,9 @@ highest TL in the lists. Augments are fitted as they are bought:
 - A Skill Augmentation asks for its skill, one only (7.3).
 - Other gear and augments can be bought as often as wanted.
 Return refunds the price, takes the item off, undoes what it did to
-characteristics and puts back a lower level it replaced. Return is there
-while the sheet stays open; after that, bought gear is ordinary equipment.
+characteristics and puts back a lower level it replaced. A Return button
+sits beside the Buy button of each item bought, and the purchases are
+listed above the items, in both shops. Return is there while the sheet
+stays open; after that, bought gear is ordinary equipment.
 No augment in the lists that changes a characteristic costs less than
 Cr10,000, so the starting allowance never buys one.

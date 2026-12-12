@@ -6,8 +6,12 @@
   augments out of its cash. An augment that improves a characteristic
   changes it as it is fitted, so Strength Augmentation (STR +2) takes STR 7
   to 9. A higher level replaces the lower one fitted and adds the
-  difference. Return refunds an item and undoes what it changed, while the
-  sheet stays open. Each item of equipment can also be removed by hand.
+  difference. Return, beside the Buy button of anything bought, refunds it
+  and undoes what it changed, while the sheet stays open. Each item of
+  equipment can also be removed by hand.
+- A Skill Augmentation's DM+1 shows on its skill's line on the sheet, as
+  "aug +1" after the characteristic DMs. It adds to checks and leaves the
+  level as it is.
 
 ## 1.1.0, 2026-12-10
 

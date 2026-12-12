@@ -1,4 +1,4 @@
-import { skillCap, skillList, totalSkillLevels, upp, type Traveller } from "../engine/character";
+import { augmentedSkill, skillCap, skillList, totalSkillLevels, upp, type Traveller } from "../engine/character";
 import { rankTitle } from "../engine/effects";
 import { careerLine, nobleTitle } from "../engine/export";
 import { findCareer, hasCareer } from "../rules/careers/index";
@@ -131,6 +131,8 @@ export function renderSheet(host: HTMLElement, t: Traveller, o: { editable?: boo
   if (t.rite !== undefined) statBoxes.push(el("div", { class: "stat", title: "Rite of passage" }, el("div", { class: "k" }, "RITE"), el("div", { class: "v" }, t.rite), el("div", { class: "m" }, `DM${sign(characteristicDM(t.rite))}`)));
 
   const skills = skillList(t);
+  // A Skill Augmentation's DM+1 shows on its skill's lines, beside the characteristic DMs (CRB p106).
+  const aug = augmentedSkill(t);
   const careerRows = t.careers.map((r) => {
     const c = hasCareer(r.careerId) ? findCareer(r.careerId) : undefined;
     return el(
@@ -197,6 +199,7 @@ export function renderSheet(host: HTMLElement, t: Traveller, o: { editable?: boo
                 const dms = checkStats(s.skill, s.spec)
                   .filter((st) => t.stats[st] !== undefined)
                   .map((st) => ({ st, d: characteristicDM(t.stats[st]!) }));
+                const augmented = aug !== undefined && (aug === s.skill || aug === s.name);
                 return el(
                   "li",
                   {},
@@ -205,6 +208,7 @@ export function renderSheet(host: HTMLElement, t: Traveller, o: { editable?: boo
                     "span",
                     { class: "sdm", title: dms.length ? `Checked with ${dms.map((x) => STAT_NAMES[x.st]).join(" or ")} in the Core Rulebook's examples; the referee picks for each check` : "" },
                     dms.flatMap((x, i) => [i ? " / " : "", el("span", { class: x.d ? "" : "zero" }, `${x.st} ${sign(x.d)}`)]),
+                    augmented ? [dms.length ? " · " : "", el("span", { class: "aug", title: `Skill Augmentation: DM+1 on every ${aug} check, on top of the level` }, "aug +1")] : null,
                   ),
                   el("span", { class: "lv" }, s.level),
                 );

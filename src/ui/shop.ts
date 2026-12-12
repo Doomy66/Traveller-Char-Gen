@@ -1,5 +1,5 @@
 import { buyItem, cannotBuy, replaces, returnItem, type Purchase } from "../engine/buy";
-import { augmentableSkills, skillAugmentationName, skillLevel, type Possession, type Traveller } from "../engine/character";
+import { augmentableSkills, SKILL_AUGMENTATION, skillAugmentationName, skillLevel, type Possession, type Traveller } from "../engine/character";
 import { ITEMS, itemSkill, type Item, type ItemCategory } from "../rules/equipment";
 import { STARTING_EQUIPMENT_LIMIT } from "../rules/tables";
 import { clear, el, fmtCr } from "./dom";
@@ -73,6 +73,26 @@ export function renderShop(host: HTMLElement, t: Traveller, mode: ShopMode, chan
     status.textContent = starting
       ? `Spent ${fmtCr(spent())} of the ${fmtCr(STARTING_EQUIPMENT_LIMIT)} starting allowance. Cash left ${fmtCr(t.cash)}.`
       : `Cash ${fmtCr(t.cash)}. An augment that improves a characteristic changes it when fitted, and a higher level replaces the lower one. Return refunds the price and undoes what it changed, while this sheet stays open.`;
+    clear(bought);
+    // What has been bought, to return: listed above the items, and beside each item bought.
+    const rows: { p: Possession; give: () => void; did?: string }[] =
+      mode.kind === "starting"
+        ? mode.purchases.map((p, n) => ({
+            p,
+            give: () => {
+              mode.purchases.splice(n, 1);
+              const at = t.possessions.indexOf(p);
+              if (at >= 0) t.possessions.splice(at, 1);
+              t.cash += p.cost ?? 0;
+            },
+          }))
+        : mode.bought.map((x) => ({
+            p: x.p,
+            give: () => returnItem(t, x, mode.bought),
+            did: [...Object.entries(x.stats).map(([s, d]) => `${s} ${d > 0 ? "+" : ""}${d}`), ...(x.replaced ? [`replaced ${x.replaced.p.name}`] : [])].join(", "),
+          }));
+    /** The last purchase of this item, to return from its row. */
+    const lastOf = (i: Item) => [...rows].reverse().find((r) => r.p.name === i.name || (i.id === "skill-augmentation" && r.p.name.startsWith(`${SKILL_AUGMENTATION} (`)));
     const items = ITEMS.filter((i) => (cat === "all" || i.category === cat) && i.tl <= tl && (!query || i.name.toLowerCase().includes(query)) && (!onlySkilled || skillFor(t, i)?.ok)).sort((a, b) => a.cost - b.cost);
     clear(list);
     if (!items.length) list.append(el("p", { class: "muted" }, onlySkilled ? "Nothing here that uses a skill you have." : "Nothing matches."));
@@ -132,6 +152,24 @@ export function renderShop(host: HTMLElement, t: Traveller, mode: ShopMode, chan
                     },
                     upgrade ? "Upgrade" : "Buy",
                   ),
+                  (() => {
+                    const r = lastOf(i);
+                    return r
+                      ? el(
+                          "button",
+                          {
+                            class: "return",
+                            title: `Return the ${r.p.name} just bought: ${fmtCr(r.p.cost ?? 0)} back${r.did ? `, and undo ${r.did}` : ""}`,
+                            onclick: () => {
+                              r.give();
+                              changed();
+                              draw();
+                            },
+                          },
+                          "Return",
+                        )
+                      : null;
+                  })(),
                 );
               })(),
             ),
@@ -139,23 +177,6 @@ export function renderShop(host: HTMLElement, t: Traveller, mode: ShopMode, chan
         ),
       ),
     );
-    clear(bought);
-    const rows: { p: Possession; give: () => void; did?: string }[] =
-      mode.kind === "starting"
-        ? mode.purchases.map((p, n) => ({
-            p,
-            give: () => {
-              mode.purchases.splice(n, 1);
-              const at = t.possessions.indexOf(p);
-              if (at >= 0) t.possessions.splice(at, 1);
-              t.cash += p.cost ?? 0;
-            },
-          }))
-        : mode.bought.map((x) => ({
-            p: x.p,
-            give: () => returnItem(t, x, mode.bought),
-            did: [...Object.entries(x.stats).map(([s, d]) => `${s} ${d > 0 ? "+" : ""}${d}`), ...(x.replaced ? [`replaced ${x.replaced.p.name}`] : [])].join(", "),
-          }));
     if (rows.length) {
       bought.append(
         el("h2", { class: "section" }, starting ? "Bought" : "Bought while editing"),
@@ -198,6 +219,7 @@ export function renderShop(host: HTMLElement, t: Traveller, mode: ShopMode, chan
   host.append(
     el("h2", { class: "section" }, starting ? "Starting equipment" : "Buy equipment and augments"),
     status,
+    bought,
     el(
       "div",
       { class: "shop-bar" },
@@ -211,7 +233,6 @@ export function renderShop(host: HTMLElement, t: Traveller, mode: ShopMode, chan
       el("label", { class: "muted" }, "Max TL ", el("input", { type: "number", min: 0, max: 20, value: String(tl), style: "width:56px", oninput: (e: Event) => ((tl = Number((e.target as HTMLInputElement).value) || 0), draw()) })),
     ),
     list,
-    bought,
   );
   draw();
   return () => {
