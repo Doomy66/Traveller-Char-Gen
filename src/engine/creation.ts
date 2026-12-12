@@ -745,7 +745,8 @@ async function preCareerCommission(ctx: Ctx, env: Env): Promise<void> {
   }
 }
 
-async function advancement(ctx: Ctx, env: Env, asg: Assignment): Promise<void> {
+/** The term's advancement roll (CRB p18), commission included. Exported for TravellerOne's terms served aboard. */
+export async function advancement(ctx: Ctx, env: Env, asg: Assignment): Promise<void> {
   const t = ctx.t;
   const career = env.career!;
   const rec = env.rec!;
