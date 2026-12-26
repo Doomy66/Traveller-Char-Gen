@@ -387,7 +387,8 @@ laboratory ship, HG p61), Small craft crew (Pilot (small craft) or Gunner
 one person doing two jobs: Pilot/Astrogator, Astrogator/Engineer and
 Captain/Pilot. A two-job post needs both skills at the level asked for and
 pays the higher of the two salaries. The crew table gives Scientist and
-Small craft crew no salary, shown as a dash.
+Small craft crew no salary: house rules pay a Scientist Cr4,000 (as a medic
+or sensor operator) and Small craft crew Cr2,000 (as a gunner).
 
 12.3 **Starting points.** The crew line of each Core ship (CRB pp190-216), or
 any ship the Traveller Ship Designer comes with (12.8), can be loaded as the

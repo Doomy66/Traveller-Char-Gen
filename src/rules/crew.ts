@@ -219,10 +219,10 @@ export const CREW_POSITIONS: CrewPosition[] = [
       { skill: "Pilot", spec: "small craft" },
       { skill: "Gunner", spec: "turret" },
     ],
-    salary: 0,
+    salary: 2_000,
     careers: ["navy/flight", "navy/engineer-gunner", "ge-fleet/pilot", "ge-fleet/gunner"],
     source: "HG ship sheets",
-    note: "Crews for the small craft and fighters a ship carries. The crew table gives no salary.",
+    note: "Crews for the small craft and fighters a ship carries. The crew table gives no salary: Cr2,000 as a house rule, as a gunner.",
   },
   // One person doing two jobs, as on some High Guard ships: both skills at the level, the higher salary.
   {
