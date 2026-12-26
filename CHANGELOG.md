@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.3.0, 2026-12-26
 
 - The shops sell everything TravellerOne sells to carry on foot: a magazine
   for each weapon that takes one, listed under the weapon, and the Emergency
@@ -22,6 +22,8 @@
 - The shop keeps its place on the screen when you buy, so buying several of
   something is several clicks on the same button. Before, the list moved down
   under the mouse.
+- Small craft crew are paid Cr2,000 a month, as a house rule. The crew table
+  gives them no salary.
 
 ## 1.2.0, 2026-12-12
 
