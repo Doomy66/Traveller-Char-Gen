@@ -103,9 +103,12 @@ export interface Traveller {
   /**
    * Brought in from a TravellerOne save: what this crew member would take from the ship if they left it, as
    * TravellerOne worked it out on the save's date. Shown on the sheet only; TravellerOne ignores it when it loads
-   * the character back. CharSpec 14.
+   * the character back. CharSpec 14.3.
+   * `sent`: the name, cash and possessions they came with, never changed here, so that TravellerOne can tell what has been
+   * bought, sold and spent since from a file loaded back (CharSpec 14.6). `id` is new each time they are brought in,
+   * so that it can tell one going from another. Files from before it have none.
    */
-  pooled?: { credits: number; stake: number; ship: string; date: string };
+  pooled?: { credits: number; stake: number; ship: string; date: string; sent?: { id: string; name: string; cash: number; possessions: string[] } };
   clanShares: number;
   /** Credits a year. */
   pension: number;
@@ -346,6 +349,27 @@ export function skillSummary(t: Traveller): string {
   return skillList(t)
     .map((s) => `${s.name} ${s.level}`)
     .join(", ");
+}
+
+/** Possessions with those alike put together, in the order they first come: four magazines are one line of 4. */
+export function grouped(ps: Possession[], alike: (p: Possession) => string = (p) => p.name): { p: Possession; all: Possession[] }[] {
+  const out = new Map<string, { p: Possession; all: Possession[] }>();
+  for (const p of ps) {
+    const g = out.get(alike(p));
+    if (g) g.all.push(p);
+    else out.set(alike(p), { p, all: [p] });
+  }
+  return [...out.values()];
+}
+
+/** A possession as one line, "Dagger (Range Melee, Dmg 1D+2)": how TravellerOne keeps it (its crew.ts summarise). */
+export function possessionText(p: Possession): string {
+  return p.detail ? `${p.name} (${p.detail})` : p.name;
+}
+
+/** "4 × Autopistol magazine", or just the name for one. */
+export function countedName(name: string, n: number): string {
+  return n > 1 ? `${n} × ${name}` : name;
 }
 
 export function upp(t: Traveller): string {

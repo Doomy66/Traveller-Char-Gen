@@ -42,3 +42,17 @@ export function download(name: string, text: string, type = "text/plain"): void 
 }
 
 export const fmtCr = (n: number) => `Cr${Math.round(n).toLocaleString("en-GB")}`;
+
+/**
+ * Do something that redraws the page, with `at` kept where it is on the screen: a second click must land on what the
+ * first did, not on what has moved into its place. Scrolls whatever does scroll, the panel or (narrow windows) the page.
+ * Returns how far it has moved all the same, down the screen, when that can scroll no further.
+ */
+export function keepPlace(at: HTMLElement, f: () => void): number {
+  const top = at.getBoundingClientRect().top;
+  f();
+  let box: Element | null = at.parentElement;
+  while (box && !(box.scrollHeight > box.clientHeight && /auto|scroll/.test(getComputedStyle(box).overflowY))) box = box.parentElement;
+  (box ?? document.scrollingElement)?.scrollBy(0, at.getBoundingClientRect().top - top);
+  return at.getBoundingClientRect().top - top;
+}

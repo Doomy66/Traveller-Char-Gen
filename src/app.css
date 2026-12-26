@@ -152,10 +152,18 @@ details.hist summary { cursor: pointer; color: var(--muted); }
 
 /* ------------------------------------------------------------ the shop */
 
-.shop-bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 8px; }
+.shop-bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 12px 0 8px; }
+.shop-bought { display: flow-root; }
 .shop-list { max-height: 50vh; overflow: auto; }
 .shop-list td button { padding: 0 8px; }
 .shop-list td button.return { margin-left: 4px; }
+/* Room below the shop to scroll by what is added above its list (dom.ts keepPlace), however little follows it. */
+@media (min-width: 861px) { .panel-form:has(.shop-list) { padding-bottom: 80vh; } }
+/* Buttons that come and go (Return, Sell) must not move the ones beside them: the next click would land on another. */
+.shop-list th.acts { width: 126px; }
+.shop-list td.acts { white-space: nowrap; }
+.sheet .acts { width: 92px; text-align: right; white-space: nowrap; }
+.sheet .acts button { margin-left: 4px; }
 
 /* ----------------------------------------------------------- the rules */
 

@@ -5,7 +5,7 @@ import { emptyTraveller, upp, type Gender, type Traveller } from "./engine/chara
 import { DEFAULT_SETTINGS, type Settings, type Step } from "./engine/context";
 import { CREW_TRIES, crewAnswerer, crewLevel, roleHints, roleStatAdvice } from "./engine/crew";
 import { newSeed } from "./engine/dice";
-import type { Purchase } from "./engine/buy";
+import type { KitEdits } from "./engine/buy";
 import { makeNpc, npcSpecies } from "./engine/npc";
 import { careerLine, toCsv, toMarkdown, toText } from "./engine/export";
 import { fromFoundry, isFoundryActor } from "./engine/foundry";
@@ -664,18 +664,18 @@ function importedScreen(x: { t: Traveller; warnings: string[]; from: string }, e
     bar();
     store(STORE, importedSave(x));
   };
-  // While editing, the shop sells from cash (CharSpec 14.5); what is bought can be returned while this screen is open.
+  // While editing, the shop sells from cash (CharSpec 14.5); what is bought or sold can be undone while this screen is open.
   const shopHost = el("div");
-  const bought: Purchase[] = [];
+  const kit: KitEdits = { bought: [], gone: [] };
   let refreshShop: (() => void) | undefined;
   const edited = () => {
     save();
     refreshShop?.();
   };
-  const draw = () => renderSheet(sheet, t, { editable: true, edit: editing, onEdit: edited });
+  const draw = () => renderSheet(sheet, t, { editable: true, ...(editing ? { edit: kit } : {}), onEdit: edited });
   const drawShop = () => {
     clear(shopHost);
-    refreshShop = editing ? renderShop(shopHost, t, { kind: "edit", bought }, () => (draw(), save())) : undefined;
+    refreshShop = editing ? renderShop(shopHost, t, { kind: "edit", kit }, () => (draw(), save())) : undefined;
   };
   const editBtn = el("button", { title: "Change characteristics, age, skills and money by hand, and buy equipment and augments" }, editing ? "Done editing" : "Edit");
   editBtn.addEventListener("click", () => {

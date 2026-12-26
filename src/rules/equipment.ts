@@ -40,6 +40,8 @@ export interface Item {
   /** Weapons: "common" | "military" class if the book distinguishes; vehicles: armed true/false */
   military?: boolean;
   armed?: boolean;
+  /** A magazine: how many shots it holds, or grenades for a launcher's. */
+  holds?: number;
   source: Source; // { book: "CRB", page: printed page }
 }
 
@@ -602,3 +604,41 @@ export const SHIPS: ShipRef[] = [
   { id: "shuttle", name: "Shuttle", type: "small craft", tons: 95, costMCr: 15.147, source: crb(226) },
   { id: "passenger-shuttle", name: "Passenger Shuttle", type: "small craft", tons: 95, costMCr: 9.927, source: crb(227) },
 ];
+
+/* ------------------------------------------------------------------ */
+/* Sold as well                                                        */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Another magazine for a weapon, at the price in its stats line ("Mag 15 (Cr10)"), or undefined for one that takes
+ * none. A grenade launcher's is a load of frag grenades (CRB p133). Not for vehicle weapons.
+ */
+function magazineFor(i: Item): Item | undefined {
+  if (!i.skill || i.skill.endsWith("(vehicle)")) return undefined;
+  const m = /Mag (\d+) \((?:Cr(\d+)|as grenades)\)/.exec(i.stats ?? "");
+  if (!m) return undefined;
+  const holds = Number(m[1]);
+  const cost = m[2] ? Number(m[2]) : holds * ITEMS.find((x) => x.id === "frag-grenade")!.cost;
+  return { id: `mag:${i.id}`, name: `${i.name} magazine`, category: i.category, tl: i.tl, cost, holds, source: i.source };
+}
+
+/** What a ship's licence calls for that the Core Rulebook has no entry for (CSC p10). */
+const SHIP_GEAR: Item[] = [
+  simple("emergency-softsuit", "Emergency Softsuit", "armour", 10, 2000, 10, "Protection +0, Requires Vacc Suit 0", csc(28)),
+  simple("survival-kit-tl5", "Survival Kit (TL5)", "survival", 5, 50, 5, "Four days' food, water, fire, a compass", csc(109)),
+  simple("survival-kit-tl10", "Survival Kit (TL10)", "survival", 10, 100, 3, "Four days' food, water, fire, a compass", csc(109)),
+  simple("bulkhead-patches", "Bulkhead Patches", "survival", 10, 150, undefined, "Hold a breach for 4D hours", csc(120)),
+  simple("iris-valve-opener", "Iris Valve Opener", "survival", 10, 200, 3, "Cranks a valve with no power, in 1D minutes", csc(120)),
+  simple("portable-airlock", "Portable Airlock", "survival", 9, 1000, 8, "For two in vacc suits", csc(120)),
+];
+
+/**
+ * Everything the shops here sell: the lists, a magazine after each weapon that takes one, and the ship's gear.
+ * TravellerOne sells and counts these by the same names (its shared/ground/things.ts), so what is bought in either is
+ * known in the other. Kept apart from ITEMS, which mustering out picks from: adding to that would change what NPCs
+ * rolled from a given seed come out with. CharSpec 14.6.
+ */
+export const SHOP_ITEMS: Item[] = [...ITEMS, ...SHIP_GEAR].flatMap((i) => {
+  const mag = magazineFor(i);
+  return mag ? [i, mag] : [i];
+});

@@ -2,7 +2,7 @@ import { findCareer, hasCareer } from "../rules/careers/index";
 import { findSpecies } from "../rules/species";
 import { characteristicDM, NOBLE_TITLES } from "../rules/tables";
 import type { Stat } from "../rules/types";
-import { skillList, upp, type CareerRecord, type Traveller } from "./character";
+import { countedName, grouped, skillList, upp, type CareerRecord, type Traveller } from "./character";
 import { rankTitle } from "./effects";
 
 /**
@@ -64,7 +64,7 @@ export function toText(t: Traveller): string {
   if (t.tasMember) money.push("TAS member");
   lines.push(money.join(", "));
   if (t.ships.length) lines.push(`Ships: ${t.ships.map((s) => `${s.name} (${s.paidPercent}% paid${s.quirks.length ? `; quirks: ${s.quirks.join("; ")}` : ""})`).join("; ")}`);
-  if (t.possessions.length) lines.push(`Equipment: ${t.possessions.map((p) => p.name).join(", ")}`);
+  if (t.possessions.length) lines.push(`Equipment: ${grouped(t.possessions).map((g) => countedName(g.p.name, g.all.length)).join(", ")}`);
   const by = (k: string) => t.associates.filter((a) => a.kind === k);
   const assoc = (["ally", "contact", "rival", "enemy"] as const)
     .map((k) => {

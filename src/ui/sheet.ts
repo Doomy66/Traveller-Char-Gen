@@ -1,4 +1,5 @@
-import { augmentedSkill, skillCap, skillList, totalSkillLevels, upp, type Traveller } from "../engine/character";
+import { returnItem, salePrice, takeOff, type KitEdits } from "../engine/buy";
+import { augmentedSkill, countedName, grouped, skillCap, skillList, totalSkillLevels, upp, type Possession, type Traveller } from "../engine/character";
 import { rankTitle } from "../engine/effects";
 import { careerLine, nobleTitle } from "../engine/export";
 import { findCareer, hasCareer } from "../rules/careers/index";
@@ -6,7 +7,7 @@ import { checkStats, findSkill, SKILLS } from "../rules/skills";
 import { findSpecies } from "../rules/species";
 import { characteristicDM, STAT_NAMES } from "../rules/tables";
 import type { Stat } from "../rules/types";
-import { clear, el, fmtCr } from "./dom";
+import { clear, el, fmtCr, keepPlace } from "./dom";
 
 /** A number box that commits on change (Enter or leaving it), clamped to its range. */
 function numIn(value: number, min: number, max: number, set: (n: number) => void, redraw: () => void, width = 52): HTMLInputElement {
@@ -86,17 +87,34 @@ function skillEditor(t: Traveller, redraw: () => void): HTMLElement {
   );
 }
 
+/** What can be done with a possession while editing: returned if it was just bought, else sold; or taken off. CharSpec 14.5. */
+function kitButtons(t: Traveller, p: Possession, kit: KitEdits, redraw: () => void): HTMLElement[] {
+  const purchase = kit.bought.find((x) => x.p === p);
+  const price = salePrice(p);
+  const button = (text: string, title: string, act: () => void, cls = "") => el("button", { type: "button", class: cls, title, onclick: () => (act(), redraw()) }, text);
+  return [
+    ...(purchase
+      ? [button("Return", `Return the ${p.name} just bought: ${fmtCr(purchase.cost)} back`, () => returnItem(t, purchase, kit.bought))]
+      : price
+        ? [button("Sell", `Sell ${p.name} for half its price: ${fmtCr(price)}`, () => takeOff(t, p, price, kit.bought, kit.gone))]
+        : []),
+    button("×", `Remove ${p.name}. Nothing is refunded and characteristics stay as they are; change them by hand if need be. Undo is in the shop.`, () => takeOff(t, p, 0, kit.bought, kit.gone), "x"),
+  ];
+}
+
 /**
  * The character sheet, redrawn whenever the Traveller changes. `editable`
  * lets the name, goal and notes be typed into once creation is done; `edit`
- * also opens the characteristics, age, skills and finances. CharSpec 14.2.
+ * also opens the characteristics, age, skills, finances and equipment, and is
+ * what has been bought and sold since. CharSpec 14.4, 14.5.
  */
-export function renderSheet(host: HTMLElement, t: Traveller, o: { editable?: boolean; edit?: boolean; onEdit?: () => void; aim?: string } = {}): void {
+export function renderSheet(host: HTMLElement, t: Traveller, o: { editable?: boolean; edit?: KitEdits; onEdit?: () => void; aim?: string } = {}): void {
   clear(host);
-  const redraw = () => {
-    o.onEdit?.();
-    renderSheet(host, t, o);
-  };
+  const redraw = () =>
+    keepPlace(host, () => {
+      o.onEdit?.();
+      renderSheet(host, t, o);
+    });
   const sp = findSpecies(t.speciesId);
   const title = nobleTitle(t);
   const sign = (n: number) => (n >= 0 ? `+${n}` : `${n}`);
@@ -251,19 +269,14 @@ export function renderSheet(host: HTMLElement, t: Traveller, o: { editable?: boo
               el(
                 "tbody",
                 {},
-                t.possessions.map((p, n) =>
+                // Several of a thing are one line. While editing, those just bought are apart, since they can be returned.
+                grouped(t.possessions, (p) => JSON.stringify([p.name, p.detail, p.source, o.edit?.bought.some((x) => x.p === p)])).map(({ p, all }) =>
                   el(
                     "tr",
                     {},
-                    el("td", {}, p.name, p.detail ? el("div", { class: "faint" }, p.detail) : null),
+                    el("td", {}, countedName(p.name, all.length), p.detail ? el("div", { class: "faint" }, p.detail) : null),
                     el("td", { class: "muted" }, p.source),
-                    o.edit
-                      ? el(
-                          "td",
-                          { class: "no-print" },
-                          el("button", { type: "button", class: "x", title: `Remove ${p.name}. Nothing is refunded and characteristics stay as they are; change them by hand if need be.`, onclick: () => (t.possessions.splice(n, 1), redraw()) }, "×"),
-                        )
-                      : null,
+                    o.edit ? el("td", { class: "no-print acts" }, kitButtons(t, all.at(-1)!, o.edit, redraw)) : null,
                   ),
                 ),
               ),

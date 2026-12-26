@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { ITEMS, itemStatChanges } from "../rules/equipment";
+import { ITEMS, itemStatChanges, SHOP_ITEMS } from "../rules/equipment";
 import { STARTING_EQUIPMENT_LIMIT } from "../rules/tables";
-import { buyItem, cannotBuy, replaces, returnItem, type Purchase } from "./buy";
+import { buyItem, cannotBuy, cannotUndo, itemOf, replaces, returnItem, salePrice, takeOff, undoGone, type Gone, type Purchase } from "./buy";
 import { emptyTraveller, type Traveller } from "./character";
 
-const item = (id: string) => ITEMS.find((i) => i.id === id)!;
+const item = (id: string) => SHOP_ITEMS.find((i) => i.id === id)!;
 
 function traveller(): Traveller {
   const t = emptyTraveller();
@@ -140,5 +140,94 @@ describe("buying while editing", () => {
     buyItem(t, item("combat-arm-basic"), { source: "Bought" }, []);
     expect(cannotBuy(t, item("combat-arm-basic"))).toBeUndefined();
     expect(t.stats).toEqual(before);
+  });
+});
+
+describe("what the shop sells beyond the lists", () => {
+  it("is a magazine straight after each weapon that takes one, at the price in its line", () => {
+    const n = SHOP_ITEMS.findIndex((i) => i.id === "autopistol");
+    expect(SHOP_ITEMS[n + 1]).toMatchObject({ id: "mag:autopistol", name: "Autopistol magazine", cost: 10, holds: 15 });
+    // A launcher's is a load of frag grenades at Cr30.
+    expect(item("mag:grenade-launcher")).toMatchObject({ cost: 180, holds: 6 });
+    for (const i of SHOP_ITEMS.filter((x) => x.holds)) expect(i.cost, i.name).toBeGreaterThan(0);
+  });
+
+  it("is under names and ids of its own, and leaves the lists mustering out picks from alone", () => {
+    expect(new Set(SHOP_ITEMS.map((i) => i.id)).size).toBe(SHOP_ITEMS.length);
+    expect(new Set(SHOP_ITEMS.map((i) => i.name.toLowerCase())).size).toBe(SHOP_ITEMS.length);
+    expect(SHOP_ITEMS.filter((i) => !ITEMS.includes(i) && !i.holds).map((i) => i.name)).toEqual([
+      "Emergency Softsuit",
+      "Survival Kit (TL5)",
+      "Survival Kit (TL10)",
+      "Bulkhead Patches",
+      "Iris Valve Opener",
+      "Portable Airlock",
+    ]);
+    expect(ITEMS.some((i) => i.holds)).toBe(false);
+  });
+});
+
+describe("selling while editing", () => {
+  const start = () => ({ t: traveller(), bought: [] as Purchase[], gone: [] as Gone[] });
+
+  it("knows a possession by its name, wherever it came from", () => {
+    expect(itemOf({ name: "Blade" })?.id).toBe("blade");
+    expect(itemOf({ name: "Skill Augmentation (Broker)" })?.id).toBe("skill-augmentation");
+    expect(itemOf({ name: "Alien artefact" })).toBeUndefined();
+  });
+
+  it("pays half the price, and Undo puts it back where it was", () => {
+    const { t, bought, gone } = start();
+    t.possessions = [{ name: "Blade", source: "TravellerOne" }, { name: "Vacc Suit", source: "Benefit" }];
+    const p = t.possessions[0]!;
+    const half = Math.floor(item("blade").cost / 2);
+    expect(salePrice(p)).toBe(half);
+    takeOff(t, p, half, bought, gone);
+    expect([t.cash, t.possessions.map((x) => x.name)]).toEqual([10_000_000 + half, ["Vacc Suit"]]);
+    undoGone(t, gone[0]!, bought, gone);
+    expect([t.cash, t.possessions.map((x) => x.name), gone.length]).toEqual([10_000_000, ["Blade", "Vacc Suit"], 0]);
+  });
+
+  it("has no price for an augment or for what the lists do not have", () => {
+    expect(salePrice({ name: "Skill Augmentation (Broker)", source: "" })).toBeUndefined();
+    expect(salePrice({ name: item("strength-augmentation-1").name, source: "" })).toBeUndefined();
+    expect(salePrice({ name: "Alien artefact", source: "" })).toBeUndefined();
+  });
+
+  it("cannot be undone once the money is spent", () => {
+    const { t, bought, gone } = start();
+    t.possessions = [{ name: "Blade", source: "TravellerOne" }];
+    const p = t.possessions[0]!;
+    takeOff(t, p, salePrice(p)!, bought, gone);
+    t.cash = 1;
+    expect(cannotUndo(t, gone[0]!)).toBe("What it was sold for has been spent");
+    undoGone(t, gone[0]!, bought, gone);
+    expect([t.cash, t.possessions.length, gone.length]).toEqual([1, 0, 1]);
+  });
+
+  it("can be undone for nothing whatever the cash, if nothing was paid", () => {
+    const { t, bought, gone } = start();
+    t.cash = -200;
+    takeOff(t, t.possessions[0]!, 0, bought, gone);
+    expect(cannotUndo(t, gone[0]!)).toBeUndefined();
+  });
+
+  it("takes a purchase off with ×, and Undo makes it returnable again", () => {
+    const { t, bought, gone } = start();
+    const x = buyItem(t, item("strength-augmentation-1"), { source: "Bought" }, bought);
+    const paid = t.cash;
+    takeOff(t, x.p, 0, bought, gone);
+    expect([bought.length, t.cash, t.stats.STR]).toEqual([0, paid, 8]);
+    undoGone(t, gone[0]!, bought, gone);
+    returnItem(t, bought[0]!, bought);
+    expect([t.cash, t.stats.STR, t.possessions.length]).toEqual([10_000_000, 7, 1]);
+  });
+
+  it("does not put back an augment another has taken the place of", () => {
+    const { t, bought, gone } = start();
+    const x = buyItem(t, item("strength-augmentation-1"), { source: "Bought" }, bought);
+    takeOff(t, x.p, 0, bought, gone);
+    buyItem(t, item("strength-augmentation-2"), { source: "Bought" }, bought);
+    expect(cannotUndo(t, gone[0]!)).toMatch(/is fitted now$/);
   });
 });

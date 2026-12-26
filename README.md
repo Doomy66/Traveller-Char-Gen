@@ -61,12 +61,13 @@ of writing, this is 100% Claude generated to my exacting requirements.
 - **TravellerOne crew**: open a TravellerOne saved game, pick a crew member
   for a solo adventure, and see what they would take from the ship if they
   left it: their part of the pooled credits and their stake in a paid-off
-  ship.
+  ship. Load their file back into TravellerOne and the gear bought here, and
+  the cash spent on it, go with them.
 - **Editing**: change a finished sheet's characteristics, age, skills and
   money by hand, and buy gear and augments from its cash. Augments that
   improve a characteristic raise it, a higher level replaces a lower one,
-  and Return beside Buy undoes a purchase. A Skill Augmentation's DM+1
-  shows on its skill's line.
+  and Return beside Buy undoes a purchase. Gear they already had sells for
+  half its price. A Skill Augmentation's DM+1 shows on its skill's line.
 
 ## Where the numbers come from
 

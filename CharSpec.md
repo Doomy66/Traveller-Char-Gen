@@ -321,8 +321,9 @@ the data.
 
 10.1.1 The shop shows each item's skill (a weapon's or vehicle's skill, or
 armour's "Requires Vacc Suit N") with the Traveller's level in it, and can
-list only the items the Traveller has the skill for. Gear the lists give no
-skill is left out of that list.
+list only the items the Traveller has the skill for, their magazines with
+them. Gear the lists give no skill is left out of that list. It sells what
+14.6 adds to the lists too.
 
 10.2 The session saves itself in the browser and can be resumed; a
 `.traveller` file can be saved and opened.
@@ -491,7 +492,8 @@ in. TravellerOne keeps its own record of each crew member, made from the
 `.traveller` file they were hired from: UPP, skills, careers by id
 (`navy (line) 3 terms`), what they mustered out with, the sheet as text and
 the history. From those: characteristics from the UPP; skills as they are;
-careers with the ranks on the sheet's Careers line; cash, pension and TAS
+PSI, TER and the rite of passage from the sheet, since the UPP leaves them
+out; careers with the ranks on the sheet's Careers line; cash, pension and TAS
 from the mustering-out record (TravellerOne keeps it up to date), debt and
 Clan Shares from the sheet; gear, ships with their quirks, associates,
 traits, wounds, goal and notes; unhealed damage into the notes. It opens as
@@ -505,7 +507,7 @@ how many went into which ship.
 
 14.3 **What they would take if they left.** Worked out as TravellerOne works
 it out, on the save's date, and kept in `traveller.pooled` as
-`{credits, stake, ship, date}`:
+`{credits, stake, ship, date, sent}` (`sent` is 14.6):
 - `credits`: their units of the pooled account at what a unit is worth (the
   account divided by all the units, the ship's own included);
 - `stake`: their shares in paid-off ships, the one flown and those laid up,
@@ -513,8 +515,8 @@ it out, on the save's date, and kept in `traveller.pooled` as
 Cash is then what they hold outside the account: the mustering-out cash less
 what they paid into it. The sheet shows both figures under Finances.
 Leaving is TravellerOne's business: nothing here pays them out, and
-TravellerOne ignores `pooled` when it loads the character back (it updates
-a crew member of the same name in place and keeps its own accounts).
+TravellerOne ignores these figures when it loads the character back (it
+updates a crew member of the same name in place and keeps its own accounts).
 
 14.4 **Editing.** Any finished sheet can be edited: characteristics (0 to
 20), age, skills (a level 0 to 9, removed, or added with a speciality, which
@@ -522,9 +524,10 @@ a skill with specialities needs above level 0) and money (cash, debt,
 pension, Ship Shares). Changes take effect when a box is left. A Traveller
 made here cannot replay hand changes from its transcript, so editing one
 asks first and turns it into a fixed sheet as in 13.2, marked "edited by
-hand", without Undo. An imported or edited sheet is autosaved for Resume.
+hand", without Undo. An imported sheet is autosaved for Resume once it is edited.
 While editing, each item of equipment has a remove button. Nothing is
-refunded and characteristics are left as they are.
+refunded and characteristics are left as they are. Several of the same thing
+are one line ("4 × Autopistol magazine"), and its buttons act on one of them.
 
 14.5 **Buying while editing.** Editing also opens the equipment lists to buy
 from (engine/buy.ts). The shop is the one in 10.1.1 with two differences.
@@ -546,5 +549,35 @@ characteristics and puts back a lower level it replaced. A Return button
 sits beside the Buy button of each item bought, and the purchases are
 listed above the items, in both shops. Return is there while the sheet
 stays open; after that, bought gear is ordinary equipment.
+Anything else the lists have a price for sells for half of it, rounded down
+(CRB p97), by a Sell button on the sheet: whatever the Traveller came with,
+and earlier purchases. Augments do not sell. What is sold or removed is
+listed in the shop with Undo while the sheet stays open; a sale cannot be
+undone once the money is spent, nor an augment put back when another has
+taken its place.
 No augment in the lists that changes a characteristic costs less than
 Cr10,000, so the starting allowance never buys one.
+
+14.6 **Kit to and from TravellerOne.** Both shops sell everything on foot that
+TravellerOne sells, under the same names and at the same prices, so what is
+bought in either is known in the other. Beyond the equipment lists that is
+(`SHOP_ITEMS` in rules/equipment.ts):
+- a magazine for each weapon with a price for one in its line ("Mag 15
+  (Cr10)"), named "Autopistol magazine". A grenade launcher's is a load of
+  frag grenades. Vehicle weapons have none;
+- the gear a ship's licence calls for (CSC p10): Emergency Softsuit, Survival
+  Kit (TL5 and TL10), Bulkhead Patches, Iris Valve Opener and Portable
+  Airlock.
+These are not in `ITEMS`, which mustering out picks from, so NPCs rolled from
+a seed come out as they did.
+A possession is known by its name, whatever its source, which is how one
+brought in gets its Sell price.
+`traveller.pooled.sent` is `{id, name, cash, possessions}`: the name, the cash
+and the possessions (as TravellerOne writes them, "name (detail)") that a crew
+member came with, and an id made afresh each time one is brought in. Nothing
+here changes it. It lets TravellerOne take the difference between `sent` and the
+sheet as what was bought, sold and spent here, leaving alone what happened
+aboard in the meantime, and tell by the id what it has taken already. Files
+from before `sent` have `pooled` without it.
+TravellerOne puts the gear of the dead in the ship's locker, but a save does
+not say what went, so a dead crew member comes in as recorded, with a warning.

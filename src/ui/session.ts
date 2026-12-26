@@ -86,13 +86,18 @@ export class Session {
     if (this.post.name) t.name = this.post.name;
     t.goal = this.post.goal;
     t.notes = this.post.notes;
-    for (const p of this.post.purchases) {
+    // Finished again after Undo, they may have less cash than the starting equipment took: what it won't pay for goes back.
+    this.post.purchases = this.post.purchases.filter((p) => {
+      if ((p.cost ?? 0) > t.cash) return false;
       t.possessions.push(p);
       t.cash -= p.cost ?? 0;
-    }
+      return true;
+    });
   }
 
+  /** Keep what was typed on the finished sheet. Part way, or after a failure, the Traveller is not the one it was typed for. */
   capturePost(): void {
+    if (!this.ctx || this.running || this.error) return;
     this.post.name = this.t.name;
     this.post.goal = this.t.goal;
     this.post.notes = this.t.notes;

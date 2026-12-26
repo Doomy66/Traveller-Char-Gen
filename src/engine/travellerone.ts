@@ -2,7 +2,8 @@ import { hasCareer } from "../rules/careers/index";
 import { SHIPS } from "../rules/equipment";
 import { SPECIES } from "../rules/species";
 import type { AssociateKind, Stat } from "../rules/types";
-import { emptyTraveller, type CareerRecord, type Gender, type Possession, type ShipBenefit, type Traveller } from "./character";
+import { itemOf } from "./buy";
+import { emptyTraveller, possessionText, type CareerRecord, type Gender, type Possession, type ShipBenefit, type Traveller } from "./character";
 
 /**
  * Reading a crew member from a TravellerOne saved game (.travellerone). The
@@ -15,7 +16,9 @@ import { emptyTraveller, type CareerRecord, type Gender, type Possession, type S
  * crew member would take from the ship if they left on the save's date: their
  * part of the pooled account, and their stake in a paid-off ship. That goes in
  * `Traveller.pooled`, which is shown and saved but which TravellerOne ignores
- * when it loads the character back. Leaving is TravellerOne's business.
+ * when it loads the character back. Leaving is TravellerOne's business. With
+ * it go the name, cash and possessions they came with (`sent`), which it does read,
+ * to tell what was bought, sold and spent here (CharSpec 14.6).
  */
 
 export const T1_FORMAT = "travellerone-save";
@@ -47,6 +50,8 @@ interface Member {
   sheet: string;
   history: { age: number; text: string }[];
   wounds?: { STR: number; DEX: number; END: number };
+  /** The date they died, if they have. */
+  dead?: string;
 }
 
 interface Holding {
@@ -90,11 +95,14 @@ function parts(data: unknown): { game: Game; crew: Member[]; ship: string } | un
     const crew = (JSON.parse(str(d[CREW_KEY]) || "{}") as { crew?: Member[] }).crew ?? [];
     const ship = str(obj(d[SHIP_KEY] ? JSON.parse(str(d[SHIP_KEY])) : {}).name).trim() || "the ship";
     if (!isObj(game) || !isObj(game.ship)) return undefined;
-    return { game, crew: crew.filter((m) => isObj(m) && typeof m.name === "string" && typeof m.upp === "string"), ship };
+    return { game, crew: crew.filter((m) => isObj(m) && typeof m.name === "string" && typeof m.upp === "string").map(whole), ship };
   } catch {
     return undefined;
   }
 }
+
+/** A member with nothing missing that is read without asking, so a damaged record still opens. */
+const whole = (m: Member): Member => ({ ...m, benefits: isObj(m.benefits) ? m.benefits : {}, sheet: str(m.sheet), careers: str(m.careers) });
 
 /** Whether parsed JSON is a TravellerOne saved game. */
 export function isTravellerOneSave(data: unknown): boolean {
@@ -111,9 +119,9 @@ export function travellerOneCrew(data: unknown): T1CrewEntry[] {
 /** Who a crew member is in TravellerOne's accounts (funds.ts memberKey). */
 const memberKey = (m: Member): string => `${m.name}|${m.upp}|${m.age}`;
 
-/** "Dagger (Range Melee, Dmg 1D+2)" to its name and the detail in the last brackets. */
+/** "Dagger (Range Melee, Dmg 1D+2)" to its name and the detail in the last brackets; "Stunner (TL10)" and "Blade (to choose)" are all name. */
 function splitDetail(text: string): { name: string; detail?: string } {
-  if (!text.endsWith(")")) return { name: text };
+  if (!text.endsWith(")") || text.endsWith("(to choose)") || itemOf({ name: text })) return { name: text };
   let depth = 0;
   for (let i = text.length - 1; i >= 0; i--) {
     if (text[i] === ")") depth++;
@@ -221,6 +229,14 @@ export function fromTravellerOne(data: unknown, index: number): T1Import {
     if (Number.isFinite(v)) t.stats[s] = v;
     else warnings.push(`No ${s} in the UPP "${m.upp}".`);
   });
+  // Those the UPP leaves out, from the sheet: "... SOC 6 (+0)  PSI 9 (+1)", and an Aslan's "Rite of passage 8".
+  const line = m.sheet.split("\n").find((l) => /^STR \d/.test(l)) ?? "";
+  for (const s of ["PSI", "TER"] as const) {
+    const v = new RegExp(`\\b${s} (\\d+) \\(`).exec(line);
+    if (v) t.stats[s] = Number(v[1]);
+  }
+  const rite = /^Rite of passage (\d+)$/m.exec(m.sheet);
+  if (rite) t.rite = Number(rite[1]);
   const who = m.sheet.split("\n")[1] ?? "";
   const from = /, from (.+)$/.exec(who);
   if (from) t.homeworld = from[1]!;
@@ -262,12 +278,16 @@ export function fromTravellerOne(data: unknown, index: number): T1Import {
   const account = Math.max(0, num(g.ship.credits));
   const credits = holding && units > 0 ? Math.round((num(holding.units) * account) / units) : 0;
   const stake = Math.min(stakeOf(g, key) * SHARE_CR, Math.max(0, account - credits));
-  t.pooled = { credits, stake, ship: p.ship, date: str(g.date) };
 
   t.possessions = (m.benefits.possessions ?? []).map((text): Possession => {
     const { name, detail } = splitDetail(text);
     return { name, ...(detail ? { detail } : {}), source: "TravellerOne" };
   });
+  if (m.dead) {
+    // Its own files leave out what the locker took (TravellerOne's chargen-export.ts); a save doesn't say what that was.
+    warnings.push(`${m.name} died on ${m.dead}. TravellerOne puts a dead crew member's gear in the ship's locker and leaves their pooled credits with the ship, so some of the cash and equipment here may no longer be theirs.`);
+  }
+  t.pooled = { credits, stake, ship: p.ship, date: str(g.date), sent: { id: `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`, name: m.name, cash: t.cash, possessions: t.possessions.map(possessionText) } };
   const kinds: [string, AssociateKind][] = [["Allies", "ally"], ["Contacts", "contact"], ["Rivals", "rival"], ["Enemies", "enemy"]];
   for (const [label, kind] of kinds) {
     for (const note of (sheetLine(m.sheet, label) ?? "").split("; ").filter(Boolean)) t.associates.push({ kind, note, origin: "TravellerOne" });

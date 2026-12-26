@@ -1,10 +1,10 @@
-import { ITEMS, itemStatChanges, type Item } from "../rules/equipment";
+import { ITEMS, itemStatChanges, SHOP_ITEMS, type Item } from "../rules/equipment";
 import type { Stat } from "../rules/types";
-import { augmentableSkills, hasSkillAugmentation, skillAugmentationName, type Possession, type Traveller } from "./character";
+import { augmentableSkills, hasSkillAugmentation, SKILL_AUGMENTATION, skillAugmentationName, type Possession, type Traveller } from "./character";
 
 /**
- * Buying gear and augments for a finished sheet, out of its cash, while it
- * is edited (CharSpec 14.5). An augment that improves a characteristic
+ * Buying and selling gear and augments for a finished sheet, with its cash,
+ * while it is edited (CharSpec 14.5). An augment that improves a characteristic
  * changes it as it is fitted, and may take it above the species maximum
  * (CRB p106). A higher level of a characteristic augment replaces the lower
  * one already fitted, adding the difference; it costs its full price.
@@ -112,10 +112,71 @@ export function returnItem(t: Traveller, x: Purchase, bought: Purchase[]): void 
   if (n >= 0) bought.splice(n, 1);
   const at = t.possessions.indexOf(x.p);
   if (at >= 0) t.possessions.splice(at, 1);
-  for (const [s, d] of Object.entries(x.stats) as [Stat, number][]) if (t.stats[s] !== undefined) t.stats[s] = t.stats[s]! - d;
+  for (const [s, d] of Object.entries(x.stats) as [Stat, number][]) if (t.stats[s] !== undefined) t.stats[s] = Math.max(0, t.stats[s]! - d);
   t.cash += x.cost;
   if (x.replaced) {
     t.possessions.splice(Math.min(x.replaced.at, t.possessions.length), 0, x.replaced.p);
     if (x.replaced.was) bought.push(x.replaced.was);
   }
+}
+
+/** A possession sold or taken off while editing, so Undo can put it back. */
+export interface Gone {
+  p: Possession;
+  /** Where it was among the possessions. */
+  at: number;
+  /** What it was sold for; 0 if it was only taken off. */
+  got: number;
+  /** Its purchase, if it was bought while editing. */
+  was?: Purchase;
+}
+
+/** What has been bought and sold since the sheet was opened to edit. */
+export interface KitEdits {
+  bought: Purchase[];
+  gone: Gone[];
+}
+
+const BY_NAME = new Map(SHOP_ITEMS.map((i) => [i.name.toLowerCase(), i]));
+
+/** The item in the lists that a possession is, by its name, wherever it came from. Undefined for anything else. */
+export function itemOf(p: Pick<Possession, "name">): Item | undefined {
+  // "Skill Augmentation (Pilot)": the skill, and nothing after it.
+  return BY_NAME.get(p.name.toLowerCase().replace(/^skill augmentation \([^()]+\)$/, SKILL_AUGMENTATION.toLowerCase()));
+}
+
+/** What it sells for: half its price (CRB p97), as in TravellerOne. Undefined for an augment, which is part of them, and for what the lists have no price for. */
+export function salePrice(p: Possession): number | undefined {
+  const i = itemOf(p);
+  return i && i.category !== "augment" && i.cost >= 2 ? Math.floor(i.cost / 2) : undefined;
+}
+
+/** Take a possession off the sheet, sold for `got` or for nothing. Characteristics stay as they are. */
+export function takeOff(t: Traveller, p: Possession, got: number, bought: Purchase[], gone: Gone[]): void {
+  const at = t.possessions.indexOf(p);
+  if (at < 0) return;
+  t.possessions.splice(at, 1);
+  t.cash += got;
+  const n = bought.findIndex((x) => x.p === p);
+  const was = n >= 0 ? bought.splice(n, 1)[0] : undefined;
+  gone.push({ p, at, got, ...(was ? { was } : {}) });
+}
+
+/** Why what was sold or taken off cannot be put back, or undefined. */
+export function cannotUndo(t: Traveller, g: Gone): string | undefined {
+  if (g.got && g.got > t.cash) return "What it was sold for has been spent";
+  const i = itemOf(g.p);
+  if (i?.id === "skill-augmentation" && hasSkillAugmentation(t)) return "You can have only one skill augmentation";
+  const fitted = i && fittedLevel(t, i);
+  return fitted ? `${fitted.p.name} is fitted now` : undefined;
+}
+
+/** Put back what was sold or taken off, for what it fetched. */
+export function undoGone(t: Traveller, g: Gone, bought: Purchase[], gone: Gone[]): void {
+  const n = gone.indexOf(g);
+  if (n < 0 || cannotUndo(t, g)) return;
+  gone.splice(n, 1);
+  t.possessions.splice(Math.min(g.at, t.possessions.length), 0, g.p);
+  t.cash -= g.got;
+  if (g.was) bought.push(g.was);
 }

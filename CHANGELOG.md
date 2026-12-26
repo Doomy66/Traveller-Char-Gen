@@ -1,5 +1,28 @@
 # Changelog
 
+## Unreleased
+
+- The shops sell everything TravellerOne sells to carry on foot: a magazine
+  for each weapon that takes one, listed under the weapon, and the Emergency
+  Softsuit, Survival Kits, Bulkhead Patches, Iris Valve Opener and Portable
+  Airlock. Names and prices match, so each application knows what was bought
+  in the other.
+- While editing, equipment the lists have a price for can be sold for half
+  of it, whatever the Traveller came with included. Anything sold or removed
+  can be put back with Undo while the sheet stays open.
+- Several of the same thing are one line on the sheet and in the text
+  export, "4 × Autopistol magazine".
+- A crew member brought in from TravellerOne keeps their PSI, TER and rite of
+  passage. Their file also notes the cash and equipment they came with, which
+  TravellerOne reads to take back what was bought, sold and spent here.
+- Starting equipment bought before an Undo goes back if the Traveller, once
+  finished again, has too little cash for it. Before, cash went below zero.
+- Undo on a finished Traveller no longer loses the name, goal and notes typed
+  on the sheet.
+- The shop keeps its place on the screen when you buy, so buying several of
+  something is several clicks on the same button. Before, the list moved down
+  under the mouse.
+
 ## 1.2.0, 2026-12-12
 
 - Editing a finished sheet also opens the equipment lists, to buy gear and

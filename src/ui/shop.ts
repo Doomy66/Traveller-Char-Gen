@@ -1,8 +1,8 @@
-import { buyItem, cannotBuy, replaces, returnItem, type Purchase } from "../engine/buy";
-import { augmentableSkills, SKILL_AUGMENTATION, skillAugmentationName, skillLevel, type Possession, type Traveller } from "../engine/character";
-import { ITEMS, itemSkill, type Item, type ItemCategory } from "../rules/equipment";
+import { buyItem, cannotBuy, cannotUndo, itemOf, replaces, returnItem, undoGone, type KitEdits } from "../engine/buy";
+import { augmentableSkills, augmentedSkill, countedName, grouped, skillAugmentationName, skillLevel, type Possession, type Traveller } from "../engine/character";
+import { itemSkill, SHOP_ITEMS, type Item, type ItemCategory } from "../rules/equipment";
 import { STARTING_EQUIPMENT_LIMIT } from "../rules/tables";
-import { clear, el, fmtCr } from "./dom";
+import { clear, el, fmtCr, keepPlace } from "./dom";
 
 /**
  * The equipment lists to buy from, in one of two ways:
@@ -10,13 +10,25 @@ import { clear, el, fmtCr } from "./dom";
  *   Traveller's cash before play (CRB p46). Purchases are kept apart from the
  *   creation transcript so undo does not lose them;
  * - editing a finished sheet: anything the cash pays for, augments fitted as
- *   they are bought (engine/buy.ts, CharSpec 14.5). Purchases are kept for
- *   Return while the sheet stays open.
+ *   they are bought (engine/buy.ts, CharSpec 14.5). What is bought or sold is
+ *   kept, to return or undo while the sheet stays open.
  */
-export type ShopMode = { kind: "starting"; purchases: Possession[] } | { kind: "edit"; bought: Purchase[] };
+export type ShopMode = { kind: "starting"; purchases: Possession[] } | { kind: "edit"; kit: KitEdits };
 
 /** The highest TL in the lists: editing shows everything until a lower limit is set. */
-const TOP_TL = Math.max(...ITEMS.map((i) => i.tl));
+const TOP_TL = Math.max(...SHOP_ITEMS.map((i) => i.tl));
+
+/** The weapon a magazine is for, or the item itself. */
+const PARENT = new Map(SHOP_ITEMS.map((i, n) => [i, i.holds ? SHOP_ITEMS[n - 1]! : i]));
+const PLACE = new Map(SHOP_ITEMS.map((i, n) => [i, n]));
+/** Cheapest first, each weapon's magazine straight after it. */
+const byCost = (a: Item, b: Item): number => PARENT.get(a)!.cost - PARENT.get(b)!.cost || PLACE.get(a)! - PLACE.get(b)!;
+
+/** An item's figures as a line: its stats, a magazine's shots, and what it weighs. */
+function figures(i: Item): string {
+  const holds = i.holds ? (PARENT.get(i)!.stats!.includes("as grenades") ? `${i.holds} frag grenades` : `${i.holds} shot${i.holds === 1 ? "" : "s"}`) : "";
+  return [i.stats, holds, i.kg ? `${i.kg} kg` : ""].filter(Boolean).join(", ");
+}
 
 const CATEGORIES: { id: ItemCategory | "all"; name: string }[] = [
   { id: "all", name: "Everything" },
@@ -67,12 +79,10 @@ export function renderShop(host: HTMLElement, t: Traveller, mode: ShopMode, chan
 
   const draw = () => {
     drawn = key();
-    // Purchases taken off the sheet by hand can no longer be returned.
-    if (mode.kind === "edit") for (const x of [...mode.bought]) if (!t.possessions.includes(x.p)) mode.bought.splice(mode.bought.indexOf(x), 1);
     const allowance = Math.max(0, starting ? Math.min(STARTING_EQUIPMENT_LIMIT - spent(), t.cash) : t.cash);
     status.textContent = starting
       ? `Spent ${fmtCr(spent())} of the ${fmtCr(STARTING_EQUIPMENT_LIMIT)} starting allowance. Cash left ${fmtCr(t.cash)}.`
-      : `Cash ${fmtCr(t.cash)}. An augment that improves a characteristic changes it when fitted, and a higher level replaces the lower one. Return refunds the price and undoes what it changed, while this sheet stays open.`;
+      : `Cash ${fmtCr(t.cash)}. An augment that improves a characteristic changes it when fitted, and a higher level replaces the lower one. Return refunds the price and undoes what it changed, while this sheet stays open. Anything they already had sells for half its price, by the Sell button beside it on the sheet.`;
     clear(bought);
     // What has been bought, to return: listed above the items, and beside each item bought.
     const rows: { p: Possession; give: () => void; did?: string }[] =
@@ -86,21 +96,21 @@ export function renderShop(host: HTMLElement, t: Traveller, mode: ShopMode, chan
               t.cash += p.cost ?? 0;
             },
           }))
-        : mode.bought.map((x) => ({
+        : mode.kit.bought.map((x) => ({
             p: x.p,
-            give: () => returnItem(t, x, mode.bought),
+            give: () => returnItem(t, x, mode.kit.bought),
             did: [...Object.entries(x.stats).map(([s, d]) => `${s} ${d > 0 ? "+" : ""}${d}`), ...(x.replaced ? [`replaced ${x.replaced.p.name}`] : [])].join(", "),
           }));
     /** The last purchase of this item, to return from its row. */
-    const lastOf = (i: Item) => [...rows].reverse().find((r) => r.p.name === i.name || (i.id === "skill-augmentation" && r.p.name.startsWith(`${SKILL_AUGMENTATION} (`)));
-    const items = ITEMS.filter((i) => (cat === "all" || i.category === cat) && i.tl <= tl && (!query || i.name.toLowerCase().includes(query)) && (!onlySkilled || skillFor(t, i)?.ok)).sort((a, b) => a.cost - b.cost);
+    const lastOf = (i: Item) => [...rows].reverse().find((r) => itemOf(r.p) === i);
+    const items = SHOP_ITEMS.filter((i) => (cat === "all" || i.category === cat) && i.tl <= tl && (!query || i.name.toLowerCase().includes(query)) && (!onlySkilled || skillFor(t, PARENT.get(i)!)?.ok)).sort(byCost);
     clear(list);
     if (!items.length) list.append(el("p", { class: "muted" }, onlySkilled ? "Nothing here that uses a skill you have." : "Nothing matches."));
     else list.append(
       el(
         "table",
         { class: "t" },
-        el("thead", {}, el("tr", {}, el("th", {}, "Item"), el("th", {}, "Skill"), el("th", { class: "n" }, "TL"), el("th", { class: "n" }, "Cost"), el("th", {}, ""))),
+        el("thead", {}, el("tr", {}, el("th", {}, "Item"), el("th", {}, "Skill"), el("th", { class: "n" }, "TL"), el("th", { class: "n" }, "Cost"), el("th", { class: "acts" }, ""))),
         el(
           "tbody",
           {},
@@ -108,7 +118,7 @@ export function renderShop(host: HTMLElement, t: Traveller, mode: ShopMode, chan
             el(
               "tr",
               {},
-              el("td", {}, i.name, i.stats ? el("div", { class: "faint" }, i.stats) : null),
+              el("td", {}, i.name, figures(i) ? el("div", { class: "faint" }, figures(i)) : null),
               (() => {
                 const sk = skillFor(t, i);
                 if (!sk) return el("td", { class: "faint" }, "-");
@@ -121,23 +131,29 @@ export function renderShop(host: HTMLElement, t: Traveller, mode: ShopMode, chan
                 const aug = i.id === "skill-augmentation";
                 const skills = aug ? augmentableSkills(t) : [];
                 const best = Math.max(0, ...skills.map((x) => x.level));
-                const pickSkill = aug
-                  ? el("select", { title: "The skill it gives DM+1 with" }, ...skills.map((x) => el("option", { value: x.skill, selected: x.level === best && x === skills.find((y) => y.level === best) }, `${x.skill} ${x.level}`)))
-                  : null;
+                const fitted = aug ? augmentedSkill(t) : undefined;
+                const shown = fitted ?? skills.find((x) => x.level === best)?.skill;
+                // The skill it is fitted to may have been taken off the sheet since.
+                if (fitted && !skills.some((x) => x.skill === fitted)) skills.push({ skill: fitted, level: 0 });
+                const pickSkill = skills.length
+                  ? el("select", { title: "The skill it gives DM+1 with" }, ...skills.map((x) => el("option", { value: x.skill, selected: x.skill === shown }, `${x.skill} ${x.level}`)))
+                  : undefined;
                 const why = cannotBuy(t, i) ?? (i.cost > allowance ? (starting ? "Over what is left of the allowance" : "More than your cash") : "");
+                // Still there once it cannot be bought, so that the row stays the same height.
+                if (pickSkill) pickSkill.disabled = !!why;
                 const upgrade = starting ? undefined : replaces(t, i);
                 return el(
                   "td",
-                  {},
-                  pickSkill && !why ? pickSkill : null,
+                  { class: "acts" },
+                  pickSkill ? el("div", {}, pickSkill) : null,
                   el(
                     "button",
                     {
                       disabled: !!why,
                       title: why || (upgrade ? `Replaces ${upgrade}` : ""),
-                      onclick: () => {
+                      onclick: () => act(() => {
                         const skill = pickSkill?.value;
-                        if (mode.kind === "edit") buyItem(t, i, { ...(skill ? { skill } : {}), source: "Bought" }, mode.bought);
+                        if (mode.kind === "edit") buyItem(t, i, { ...(skill ? { skill } : {}), source: "Bought" }, mode.kit.bought);
                         else {
                           const p: Possession = skill
                             ? { name: skillAugmentationName(skill), detail: `DM+1 with ${skill}`, cost: i.cost, source: "Bought" }
@@ -146,9 +162,7 @@ export function renderShop(host: HTMLElement, t: Traveller, mode: ShopMode, chan
                           t.possessions.push(p);
                           t.cash -= i.cost;
                         }
-                        changed();
-                        draw();
-                      },
+                      }),
                     },
                     upgrade ? "Upgrade" : "Buy",
                   ),
@@ -160,11 +174,7 @@ export function renderShop(host: HTMLElement, t: Traveller, mode: ShopMode, chan
                           {
                             class: "return",
                             title: `Return the ${r.p.name} just bought: ${fmtCr(r.p.cost ?? 0)} back${r.did ? `, and undo ${r.did}` : ""}`,
-                            onclick: () => {
-                              r.give();
-                              changed();
-                              draw();
-                            },
+                            onclick: () => act(r.give),
                           },
                           "Return",
                         )
@@ -186,35 +196,60 @@ export function renderShop(host: HTMLElement, t: Traveller, mode: ShopMode, chan
           el(
             "tbody",
             {},
-            rows.map((r) =>
-              el(
+            grouped(rows.map((r) => r.p)).map((g) => {
+              const r = rows.find((x) => x.p === g.all.at(-1))!;
+              return el(
                 "tr",
                 {},
-                el("td", {}, r.p.name, r.did ? el("div", { class: "faint" }, r.did) : null),
-                el("td", { class: "n" }, fmtCr(r.p.cost ?? 0)),
-                el(
-                  "td",
-                  {},
-                  el(
-                    "button",
-                    {
-                      onclick: () => {
-                        r.give();
-                        changed();
-                        draw();
-                      },
-                    },
-                    "Return",
-                  ),
-                ),
-              ),
-            ),
+                el("td", {}, countedName(r.p.name, g.all.length), r.did ? el("div", { class: "faint" }, r.did) : null),
+                el("td", { class: "n" }, fmtCr(g.all.reduce((n, p) => n + (p.cost ?? 0), 0))),
+                el("td", {}, el("button", { title: g.all.length > 1 ? "Return one of them" : "", onclick: () => act(r.give) }, "Return")),
+              );
+            }),
+          ),
+        ),
+      );
+    }
+    if (mode.kind === "edit" && mode.kit.gone.length) {
+      const { kit } = mode;
+      bought.append(
+        el("h2", { class: "section" }, "Sold or removed while editing"),
+        el(
+          "table",
+          { class: "t" },
+          el(
+            "tbody",
+            {},
+            kit.gone.map((g) => {
+              const why = cannotUndo(t, g);
+              return el(
+                "tr",
+                {},
+                el("td", {}, g.p.name),
+                el("td", { class: "n" }, g.got ? fmtCr(g.got) : "removed"),
+                el("td", {}, el("button", { disabled: !!why, title: why ?? (g.got ? `Take it back for ${fmtCr(g.got)}` : "Put it back"), onclick: () => act(() => undoGone(t, g, kit.bought, kit.gone)) }, "Undo")),
+              );
+            }),
           ),
         ),
       );
     }
   };
-  const bought = el("div");
+  /** Redraw with the items staying put while the lists above them grow and shrink: by a gap, where there is no more to scroll. */
+  const hold = (f: () => void) => {
+    const moved = keepPlace(list, () => {
+      bought.style.paddingBottom = "";
+      f();
+    });
+    if (moved < 0) bought.style.paddingBottom = `${-moved}px`;
+  };
+  const act = (f: () => void) =>
+    hold(() => {
+      f();
+      changed();
+      draw();
+    });
+  const bought = el("div", { class: "shop-bought" });
   clear(host);
   host.append(
     el("h2", { class: "section" }, starting ? "Starting equipment" : "Buy equipment and augments"),
@@ -236,6 +271,6 @@ export function renderShop(host: HTMLElement, t: Traveller, mode: ShopMode, chan
   );
   draw();
   return () => {
-    if (key() !== drawn) draw();
+    if (key() !== drawn) hold(draw);
   };
 }
