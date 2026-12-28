@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- Buying an Expert program asks which skill it is for, and the sheet names it:
+  "Expert/2 (Medic)". Somebody with a neural jack, or a wafer jack and a neural
+  link, can buy Expert/1 for physical skills too. TravellerOne runs them.
+
 ## 1.3.0, 2026-12-26
 
 - The shops sell everything TravellerOne sells to carry on foot: a magazine

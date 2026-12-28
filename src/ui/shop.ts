@@ -1,5 +1,6 @@
-import { buyItem, cannotBuy, cannotUndo, itemOf, replaces, returnItem, undoGone, type KitEdits } from "../engine/buy";
-import { augmentableSkills, augmentedSkill, countedName, grouped, skillAugmentationName, skillLevel, type Possession, type Traveller } from "../engine/character";
+import { asPossession, buyItem, cannotBuy, cannotUndo, expertLevel, itemOf, replaces, returnItem, undoGone, type KitEdits } from "../engine/buy";
+import { augmentableSkills, augmentedSkill, countedName, grouped, skillLevel, type Possession, type Traveller } from "../engine/character";
+import { expertSkills } from "../rules/expert";
 import { itemSkill, SHOP_ITEMS, type Item, type ItemCategory } from "../rules/equipment";
 import { STARTING_EQUIPMENT_LIMIT } from "../rules/tables";
 import { clear, el, fmtCr, keepPlace } from "./dom";
@@ -76,6 +77,8 @@ export function renderShop(host: HTMLElement, t: Traveller, mode: ShopMode, chan
   const status = el("p", { class: "muted" });
   const key = () => JSON.stringify([t.cash, t.stats, t.skills, t.possessions.map((p) => p.name)]);
   let drawn = "";
+  /** The skill last picked for each Expert program, kept as the list is drawn again. */
+  const picked = new Map<Item, string>();
 
   const draw = () => {
     drawn = key();
@@ -135,12 +138,17 @@ export function renderShop(host: HTMLElement, t: Traveller, mode: ShopMode, chan
                 const shown = fitted ?? skills.find((x) => x.level === best)?.skill;
                 // The skill it is fitted to may have been taken off the sheet since.
                 if (fitted && !skills.some((x) => x.skill === fitted)) skills.push({ skill: fitted, level: 0 });
-                const pickSkill = skills.length
+                // An Expert program: for any skill there is one for, held or not.
+                const expert = expertLevel(i);
+                const pickSkill = expert
+                  ? el("select", { title: "The skill it is for. Physical skills need a neural jack, or a wafer jack and a neural link" }, ...expertSkills(expert, t.possessions.map((p) => p.name)).map((x) => el("option", { value: x, selected: x === picked.get(i) }, x)))
+                  : skills.length
                   ? el("select", { title: "The skill it gives DM+1 with" }, ...skills.map((x) => el("option", { value: x.skill, selected: x.skill === shown }, `${x.skill} ${x.level}`)))
                   : undefined;
                 const why = cannotBuy(t, i) ?? (i.cost > allowance ? (starting ? "Over what is left of the allowance" : "More than your cash") : "");
                 // Still there once it cannot be bought, so that the row stays the same height.
                 if (pickSkill) pickSkill.disabled = !!why;
+                if (pickSkill && expert) pickSkill.addEventListener("change", () => picked.set(i, pickSkill.value));
                 const upgrade = starting ? undefined : replaces(t, i);
                 return el(
                   "td",
@@ -155,9 +163,7 @@ export function renderShop(host: HTMLElement, t: Traveller, mode: ShopMode, chan
                         const skill = pickSkill?.value;
                         if (mode.kind === "edit") buyItem(t, i, { ...(skill ? { skill } : {}), source: "Bought" }, mode.kit.bought);
                         else {
-                          const p: Possession = skill
-                            ? { name: skillAugmentationName(skill), detail: `DM+1 with ${skill}`, cost: i.cost, source: "Bought" }
-                            : { name: i.name, cost: i.cost, source: "Bought", ...(i.stats ? { detail: i.stats } : {}), ...(i.skill ? { skill: i.skill } : {}) };
+                          const p = asPossession(i, skill, "Bought");
                           mode.purchases.push(p);
                           t.possessions.push(p);
                           t.cash -= i.cost;

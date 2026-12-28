@@ -1,4 +1,5 @@
 import { ITEMS, itemStatChanges, SHOP_ITEMS, type Item } from "../rules/equipment";
+import { expertCalled, expertDetail, expertName } from "../rules/expert";
 import type { Stat } from "../rules/types";
 import { augmentableSkills, hasSkillAugmentation, SKILL_AUGMENTATION, skillAugmentationName, type Possession, type Traveller } from "./character";
 
@@ -77,17 +78,25 @@ export function replaces(t: Traveller, i: Item): string | undefined {
   return f && f.item !== i ? f.p.name : undefined;
 }
 
+/** The level of an Expert program in the lists, which is sold for one skill (rules/expert.ts); 0 for anything else. */
+export const expertLevel = (i: Item): number => Number(/^expert-([123])$/.exec(i.id)?.[1] ?? 0);
+
+/** The possession an item is once bought; `skill`, the one a Skill Augmentation or an Expert program is for. */
+export function asPossession(i: Item, skill: string | undefined, source: string): Possession {
+  const n = expertLevel(i);
+  if (skill && i.id === "skill-augmentation") return { name: skillAugmentationName(skill), detail: `DM+1 with ${skill}`, cost: i.cost, source };
+  if (skill && n) return { name: expertName(n, skill), detail: expertDetail(n, skill), cost: i.cost, source };
+  return { name: i.name, cost: i.cost, source, ...(i.stats ? { detail: i.stats } : {}), ...(i.skill ? { skill: i.skill } : {}) };
+}
+
 /**
  * Buy it: pay from cash, add it to the possessions, fit it. A Skill
- * Augmentation needs the skill it is for. The purchase goes on the end of
+ * Augmentation or an Expert program needs the skill it is for. The purchase goes on the end of
  * `bought`; a lower level it replaces is taken off, with its purchase if it
  * is in `bought`, kept so Return can put both back.
  */
 export function buyItem(t: Traveller, i: Item, o: { skill?: string; source: string }, bought: Purchase[]): Purchase {
-  const p: Possession =
-    i.id === "skill-augmentation" && o.skill
-      ? { name: skillAugmentationName(o.skill), detail: `DM+1 with ${o.skill}`, cost: i.cost, source: o.source }
-      : { name: i.name, cost: i.cost, source: o.source, ...(i.stats ? { detail: i.stats } : {}), ...(i.skill ? { skill: i.skill } : {}) };
+  const p = asPossession(i, o.skill, o.source);
   const stats = changes(t, i);
   const fitted = fittedLevel(t, i);
   let replaced: Purchase["replaced"];
@@ -141,6 +150,9 @@ const BY_NAME = new Map(SHOP_ITEMS.map((i) => [i.name.toLowerCase(), i]));
 
 /** The item in the lists that a possession is, by its name, wherever it came from. Undefined for anything else. */
 export function itemOf(p: Pick<Possession, "name">): Item | undefined {
+  // "Expert/2 (Medic)", with no detail after it.
+  const e = expertCalled(p.name);
+  if (e && p.name === expertName(e.level, e.skill)) return BY_NAME.get(`expert/${e.level}`);
   // "Skill Augmentation (Pilot)": the skill, and nothing after it.
   return BY_NAME.get(p.name.toLowerCase().replace(/^skill augmentation \([^()]+\)$/, SKILL_AUGMENTATION.toLowerCase()));
 }

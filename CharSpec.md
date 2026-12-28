@@ -543,6 +543,11 @@ highest TL in the lists. Augments are fitted as they are bought:
   is greyed. The other augments of this kind (Muscular Bridging, Genetic
   Microgravity Adaption, Psi-taps) can be fitted once.
 - A Skill Augmentation asks for its skill, one only (7.3).
+- An Expert program asks for the skill it is for, held or not (CRB p111; the
+  Catalogue's list, CSC p70, with Diplomat and Streetwise), and is recorded as
+  "Expert/2 (Medic)" so that TravellerOne can run it in their jack
+  (rules/expert.ts). Expert/1 for a physical skill is offered to a Traveller
+  with a neural jack, or a wafer jack and a neural link (CSC p60).
 - Other gear and augments can be bought as often as wanted.
 Return refunds the price, takes the item off, undoes what it did to
 characteristics and puts back a lower level it replaced. A Return button

@@ -1,3 +1,4 @@
+import { expertCalled, expertSkills, jackAmong, MENTAL_EXPERTS, PHYSICAL_EXPERTS } from "../rules/expert";
 import { describe, expect, it } from "vitest";
 import { ITEMS, itemStatChanges, SHOP_ITEMS } from "../rules/equipment";
 import { STARTING_EQUIPMENT_LIMIT } from "../rules/tables";
@@ -132,6 +133,30 @@ describe("buying while editing", () => {
     buyItem(t, item("skill-augmentation"), { skill: "Pilot", source: "Bought" }, []);
     expect(t.possessions.at(-1)).toMatchObject({ name: "Skill Augmentation (Pilot)", detail: "DM+1 with Pilot" });
     expect(cannotBuy(t, item("skill-augmentation"))).toBe("You can have only one skill augmentation");
+  });
+
+  it("names an Expert program for its skill, and knows it again", () => {
+    const t = traveller();
+    buyItem(t, item("expert-2"), { skill: "Electronics (sensors)", source: "Bought" }, []);
+    const p = t.possessions.at(-1)!;
+    expect(p).toMatchObject({ name: "Expert/2 (Electronics (sensors))", detail: "Software, Bandwidth 2; Electronics (sensors) 1 (or DM+1)" });
+    expect(itemOf(p)?.id).toBe("expert-2");
+    expect(salePrice(p)).toBe(5000);
+    expect(expertCalled(p.name)).toEqual({ level: 2, skill: "Electronics (sensors)" });
+    // As TravellerOne keeps it, its detail after it: not a name of its own, but the same program.
+    expect(itemOf({ name: `${p.name} (${p.detail})` })).toBeUndefined();
+    expect(expertCalled(`${p.name} (${p.detail})`)).toEqual({ level: 2, skill: "Electronics (sensors)" });
+    expect(expertCalled("Expert/1 (Software, Bandwidth 1; skill 0 (or DM+1))")).toBeUndefined();
+    expect(expertCalled("Expert/2 (Gun Combat (slug))")).toBeUndefined();
+  });
+
+  it("offers programs for physical skills only at Expert/1, and only with a way to the nerves", () => {
+    const has = (level: number, ...names: string[]) => expertSkills(level, names).includes("Gun Combat (slug)");
+    expect([has(1), has(1, "Wafer Jack (TL13)"), has(1, "Neural Link"), has(2, "Neural Jack")]).toEqual([false, false, false, false]);
+    expect([has(1, "Neural Jack"), has(1, "Wafer Jack (TL13)", "Neural Link")]).toEqual([true, true]);
+    expect(expertSkills(3, [])).toContain("Tactics (military)");
+    expect(jackAmong(["Wafer Jack (TL15)"])).toMatchObject({ bandwidth: 3, neural: false });
+    expect(new Set([...MENTAL_EXPERTS, ...PHYSICAL_EXPERTS]).size).toBe(MENTAL_EXPERTS.length + PHYSICAL_EXPERTS.length);
   });
 
   it("leaves gear with no characteristic in it alone, bought as often as wanted", () => {
