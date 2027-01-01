@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.4.0, 2027-01-01
 
 - Buying an Expert program asks which skill it is for, and the sheet names it:
   "Expert/2 (Medic)". Somebody with a neural jack, or a wafer jack and a neural
