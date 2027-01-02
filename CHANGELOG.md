@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.5.0, 2027-01-02
 
 - House rule (2 January 2027): a Marine post is filled and paid on Gun Combat
   alone. Before, Melee counted as well, so a good swordsman who was a poor
