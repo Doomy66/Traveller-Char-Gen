@@ -391,6 +391,14 @@ pays the higher of the two salaries. The crew table gives Scientist and
 Small craft crew no salary: house rules pay a Scientist Cr4,000 (as a medic
 or sensor operator) and Small craft crew Cr2,000 (as a gunner).
 
+12.1.2 **Marines** are hired and paid on Gun Combat alone, a house rule of
+2 January 2027: CRB p154 gives them a salary and no skill, and with Melee
+counted too a good swordsman who was a poor shot was hired and paid as a good
+marine. They still learn Melee and Heavy Weapons as their career gives them.
+When it offers Heavy Weapons with a choice of speciality they take portable,
+not vehicle or artillery; that steers the speciality only, and never has them
+take Heavy Weapons over Gun Combat.
+
 12.3 **Starting points.** The crew line of each Core ship (CRB pp190-216), or
 any ship the Traveller Ship Designer comes with (12.8), can be loaded as the
 counts.

@@ -47,7 +47,8 @@ export interface CrewPosition {
    * Skills an NPC rolled for the post prefers when offered a choice, by the career they are serving in: each rule
    * applies to the `careers` it names (any, if none), less those it `except`s. A gunner outside the navies takes Gunner
    * (turret), since only warships carry bays, spinal mounts and screens; a marine may take Gunner (ortillery) too, as
-   * orbital fire supports their landings (TravellerOne's user, 10 December 2026).
+   * orbital fire supports their landings (TravellerOne's user, 10 December 2026). A skill that is not one of the
+   * post's own steers only the choice of its speciality, never whether to take it.
    */
   prefer?: { careers?: string[]; except?: string[]; skills: CrewSkill[] }[];
 }
@@ -192,10 +193,14 @@ export const CREW_POSITIONS: CrewPosition[] = [
     id: "marine",
     name: "Marine",
     stats: ["DEX", "STR", "END"],
-    skills: [{ skill: "Gun Combat" }, { skill: "Melee" }],
+    // House rule (TravellerOne's user, 2 January 2027): Gun Combat alone, so a good swordsman who is a poor shot is
+    // neither hired nor paid as a good marine. The book gives marines a salary and no skill.
+    skills: [{ skill: "Gun Combat" }],
     salary: 1_000,
     careers: ["marine/star-marine", "marine/ground-assault", "army/infantry", "ge-warrior/imperial-guard", "ge-slave/dog-soldier"],
     source: "CRB p154",
+    // Heavy Weapons a marine can carry, when their career teaches it: not a vehicle's, nor artillery.
+    prefer: [{ skills: [{ skill: "Heavy Weapons", spec: "portable" }] }],
     options: ["archaic", "energy", "slug"].map((spec) => ({ label: `Gun Combat (${spec})`, skills: [{ skill: "Gun Combat", spec }] })),
   },
   {

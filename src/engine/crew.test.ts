@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { DEFAULT_SETTINGS, type Settings } from "./context";
-import { crewAnswerer, crewLevel, roleHints, roleStatAdvice, roleSuggestion, rollCrewMember } from "./crew";
+import { crewAnswerer, crewLevel, otherPosts, roleHints, roleStatAdvice, roleSuggestion, rollCrewMember } from "./crew";
 import { seededRandom } from "./dice";
 import { findCareer, hasCareer } from "../rules/careers/index";
 import { CREW_POSITIONS, CREW_PRESETS, crewSalary, findPosition } from "../rules/crew";
@@ -16,7 +16,7 @@ const seedsFrom = (n: number) => {
 describe("crew data", () => {
   it("names real skills, specialities, careers and assignments", () => {
     for (const p of CREW_POSITIONS) {
-      for (const s of [...p.skills, ...(p.also ?? []).flat(), ...(p.options ?? []).flatMap((o) => o.skills)]) {
+      for (const s of [...p.skills, ...(p.also ?? []).flat(), ...(p.options ?? []).flatMap((o) => o.skills), ...(p.prefer ?? []).flatMap((r) => r.skills)]) {
         const def = findSkill(s.skill);
         expect(def, `${p.id} ${s.skill}`).toBeDefined();
         if (s.spec) expect(def!.specialities, `${p.id} ${s.skill} (${s.spec})`).toContain(s.spec);
@@ -119,6 +119,46 @@ describe("a post's narrower skill", () => {
     }
     expect(crewVariant(marine, 0)).toBe(marine);
   }, 60000);
+
+  it("counts Gun Combat alone for a marine, not Melee (house rule, 2 January 2027)", async () => {
+    const { emptyTraveller } = await import("./character");
+    const marine = findPosition("marine");
+    expect(marine.skills).toEqual([{ skill: "Gun Combat" }]);
+    const t = emptyTraveller();
+    t.skills.Melee = { level: 0, specs: { blade: 4 } };
+    expect(otherPosts(t, "captain").map((p) => p.id)).not.toContain("marine");
+    t.skills["Gun Combat"] = { level: 0, specs: { slug: 1 } };
+    expect(crewLevel(t, marine)).toBe(1);
+    expect(otherPosts(t, "captain").map((p) => p.id)).toContain("marine");
+    for (const min of [1, 2, 3])
+      for (let i = 0; i < 8; i++) {
+        const m = await rollCrewMember(marine, min, { ...DEFAULT_SETTINGS }, "human", seedsFrom(1500 + min * 20 + i));
+        expect(m.met, `level ${min}`).toBe(true);
+        expect(crewLevel(m.t, marine)).toBeGreaterThanOrEqual(min);
+      }
+  }, 120000);
+
+  it("has marines take Heavy Weapons (portable), and never over Gun Combat", async () => {
+    const { crewVariant } = await import("../rules/crew");
+    const { emptyTraveller, skillLevel } = await import("./character");
+    const marine = findPosition("marine"), t = emptyTraveller();
+    const hint = (i: number, labels: string[]) =>
+      roleHints(t, crewVariant(marine, i), 4, { kind: "one", prompt: "Pick one", options: labels.map((label) => ({ label })) } as Parameters<typeof roleHints>[3]).map((k) => labels[k]);
+    // As it is, and asked for each Gun Combat speciality.
+    for (const i of [0, 1, 2, 3]) {
+      expect(hint(i, ["Heavy Weapons (artillery)", "Heavy Weapons (portable)", "Heavy Weapons (vehicle)"])).toEqual(["Heavy Weapons (portable)"]);
+      expect(hint(i, ["Heavy Weapons (portable) 1", "Gun Combat (a new speciality) 0", "Recon 1"])).toEqual(["Gun Combat (a new speciality) 0"]);
+      // Whether to take it at all is not steered.
+      expect(hint(i, ["Heavy Weapons (portable) 1", "Recon 1"])).toEqual([]);
+    }
+    let portable = 0;
+    for (let i = 0; i < 40; i++) {
+      const m = await rollCrewMember(marine, 1, { ...DEFAULT_SETTINGS }, "human", seedsFrom(1600 + i));
+      if ((skillLevel(m.t, "Heavy Weapons", "portable") ?? 0) >= 1) portable++;
+      expect(skillLevel(m.t, "Heavy Weapons", "artillery") ?? 0, `seed ${1600 + i}`).toBeLessThan(1);
+    }
+    expect(portable).toBeGreaterThan(5);
+  }, 120000);
 
   it("takes no Gun Combat (archaic) in the Army, Marines or Navy", async () => {
     const { skillLevel } = await import("./character");

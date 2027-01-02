@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+- House rule (2 January 2027): a Marine post is filled and paid on Gun Combat
+  alone. Before, Melee counted as well, so a good swordsman who was a poor
+  shot was hired and paid as a good marine.
+- Marines offered Heavy Weapons with a choice of speciality take portable,
+  not vehicle or artillery. Crews with marines rolled from a given seed
+  differ from before.
+
 ## 1.4.0, 2027-01-01
 
 - Buying an Expert program asks which skill it is for, and the sheet names it:

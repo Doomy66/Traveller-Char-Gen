@@ -85,17 +85,22 @@ function roleSteer(T: () => Traveller, p: CrewPosition, need?: ServiceNeed) {
   const wanted = skillGroups(p).flat();
   const exact = wanted.map(crewSkillText);
   const names = [...new Set(wanted.map((s) => s.skill))].map((n) => new RegExp(`\\b${n.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`));
-  // The post's preferred skills (CrewPosition.prefer) for the career now being served.
-  const preferred = () => {
+  // The post's preferred skills (CrewPosition.prefer) for the career now being served. One that is no skill of the
+  // post's own counts only where every option is a speciality of it, so it never wins over the post's skill.
+  const preferred = (a: Ask) => {
     const now = T().careers[T().careers.length - 1]?.careerId ?? "";
-    return (p.prefer ?? []).filter((r) => (!r.careers || r.careers.includes(now)) && !r.except?.includes(now)).flatMap((r) => r.skills.map(crewSkillText));
+    return (p.prefer ?? [])
+      .filter((r) => (!r.careers || r.careers.includes(now)) && !r.except?.includes(now))
+      .flatMap((r) => r.skills)
+      .filter((k) => wanted.some((w) => w.skill === k.skill) || a.options.every((x) => x.label.startsWith(`${k.skill} (`)))
+      .map(crewSkillText);
   };
-  const score = (o: AskOption): number => {
+  const score = (o: AskOption, a: Ask): number => {
     const text = `${o.label} ${o.detail ?? ""}`;
     let s = 0;
     for (const e of exact) if (text.includes(e)) s += 3;
     for (const re of names) if (re.test(text)) s += 1;
-    for (const e of preferred()) if (text.includes(e)) s += 2;
+    for (const e of preferred(a)) if (text.includes(e)) s += 2;
     return s;
   };
   return { careerIds, careerNames, careerIdByName, assignmentNames, score };
@@ -175,7 +180,7 @@ export function crewAnswerer(tt: Traveller | (() => Traveller), random: () => nu
           if (pref.length) return [randomOf(pref)];
           return base.ask(a);
         }
-        const scored = enabled.map((i) => ({ i, s: score(a.options[i]!) })).filter((x) => x.s > 0 && !a.options[x.i]!.faded);
+        const scored = enabled.map((i) => ({ i, s: score(a.options[i]!, a) })).filter((x) => x.s > 0 && !a.options[x.i]!.faded);
         if (scored.length) {
           const top = Math.max(...scored.map((x) => x.s));
           return [randomOf(scored.filter((x) => x.s === top).map((x) => x.i))];
@@ -185,7 +190,7 @@ export function crewAnswerer(tt: Traveller | (() => Traveller), random: () => nu
       if (a.kind === "many") {
         const n = a.count ?? 1;
         const scored = enabled
-          .map((i) => ({ i, s: score(a.options[i]!) }))
+          .map((i) => ({ i, s: score(a.options[i]!, a) }))
           .filter((x) => x.s > 0 && !a.options[x.i]!.faded)
           .sort((x, y) => y.s - x.s)
           .map((x) => x.i)
@@ -232,7 +237,7 @@ export function roleHints(t: Traveller, p: CrewPosition, min: number, a: Ask): n
     const re = current && careerIds.has(current) ? /^Continue/ : /^Leave and try another/;
     return enabled.filter((i) => re.test(label(i)));
   }
-  const scored = enabled.map((i) => ({ i, s: score(a.options[i]!) })).filter((x) => x.s > 0 && !a.options[x.i]!.faded);
+  const scored = enabled.map((i) => ({ i, s: score(a.options[i]!, a) })).filter((x) => x.s > 0 && !a.options[x.i]!.faded);
   if (!scored.length) return [];
   if (a.kind === "many") return scored.map((x) => x.i);
   const top = Math.max(...scored.map((x) => x.s));
